@@ -3,6 +3,9 @@ const path = require('node:path');
 const { createTray } = require('./tray');
 const { registerToggleShortcut, unregisterAll } = require('./shortcut');
 
+// 让 Chromium 不走系统代理访问本机 loopback，避免 VPN/代理导致 fetch 127.0.0.1 返回 502
+app.commandLine.appendSwitch('proxy-bypass-list', '<local>;127.0.0.1;localhost;[::1]');
+
 const DEV = !app.isPackaged;
 
 let mainWindow = null;
