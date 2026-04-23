@@ -126,7 +126,9 @@ export function generate(prompt, opts = {}) {
       settled = true;
       clearTimeout(timer);
       if (code !== 0) {
-        return reject(new Error(`claude exited ${code}: ${stderr.slice(0, 500)}`));
+        return reject(new Error(
+          `claude exited ${code}\n  stderr: ${stderr.slice(0, 500) || '(empty)'}\n  stdout: ${stdout.slice(0, 500) || '(empty)'}`
+        ));
       }
       try {
         const envelope = JSON.parse(stdout);
