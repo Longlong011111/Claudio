@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: #0a0a0a;
+  color: #0cff7f;
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app { display: flex; flex-direction: column; height: 100vh; padding: 12px; }
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid #0cff7f; padding-bottom: 8px;
+  -webkit-app-region: drag;
+}
+.topbar .on-air, .topbar .logo { -webkit-app-region: no-drag; }
+.logo { font-weight: 700; letter-spacing: 2px; }
+.on-air { color: #0cff7f; font-size: 12px; }
+.body { flex: 1; padding: 12px 0; overflow: auto; }
