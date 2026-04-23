@@ -2,6 +2,25 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
 let cachedBashPath = null;
+let cachedProxy;  // undefined = 未探测；null = 无；string = 已命中
+
+/**
+ * 探测本机常见 HTTP 代理监听端口（Clash/V2Ray 等）。
+ * 用于 Windows 上 Explorer 双击启动时，env 里没有 HTTPS_PROXY 但 Clash 在跑的场景。
+ * @returns {string|null}
+ */
+function detectLocalProxy() {
+  if (cachedProxy !== undefined) return cachedProxy;
+  if (process.platform !== 'win32') return (cachedProxy = null);
+  try {
+    const out = execFileSync('netstat.exe', ['-an'], { encoding: 'utf-8', timeout: 3000 });
+    for (const port of [7897, 7890, 10809, 1080, 8080]) {
+      const re = new RegExp(`\\s127\\.0\\.0\\.1:${port}\\s+[^\\n]*LISTENING`, 'i');
+      if (re.test(out)) return (cachedProxy = `http://127.0.0.1:${port}`);
+    }
+  } catch { /* netstat missing or slow */ }
+  return (cachedProxy = null);
+}
 
 /**
  * 在 Windows 上，claude CLI 需要 git-bash。探测 bash.exe 位置，供 CLAUDE_CODE_GIT_BASH_PATH 使用。
@@ -96,9 +115,13 @@ export function generate(prompt, opts = {}) {
   const timeoutMs = opts.timeoutMs ?? 30000;
   return new Promise((resolve, reject) => {
     const env = { ...process.env };
+    if (!env.HTTPS_PROXY && !env.https_proxy) {
+      const proxy = detectLocalProxy();
+      if (proxy) { env.HTTPS_PROXY = proxy; env.HTTP_PROXY = proxy; }
+    }
     const bash = findGitBash();
     if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash;
-    console.error(`[claude_code] spawn: bash=${bash || '(none)'}  timeout=${timeoutMs}ms  promptLen=${prompt.length}`);
+    console.error(`[claude_code] spawn: bash=${bash || '(none)'}  proxy=${env.HTTPS_PROXY || '(none)'}  promptLen=${prompt.length}`);
     // Windows 下 spawn 不走 PATHEXT，直接 spawn('claude') 会 ENOENT 找不到 claude.cmd。
     // 用 shell:true 交给 cmd.exe 解析，prompt 仅经 stdin 注入，不入 argv，无注入风险。
     const proc = spawn('claude', ['-p', '--output-format', 'json'], { env, shell: true });
