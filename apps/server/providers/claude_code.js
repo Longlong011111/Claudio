@@ -12,26 +12,54 @@ function findGitBash() {
   if (cachedBashPath !== null) return cachedBashPath;
   if (process.platform !== 'win32') return (cachedBashPath = '');
 
+  // 1. 已设好的 env
   const existing = process.env.CLAUDE_CODE_GIT_BASH_PATH;
   if (existing && fs.existsSync(existing)) return (cachedBashPath = existing);
 
-  const candidates = [
+  // 2. 常见绝对路径
+  const fixed = [
     'C:\\Program Files\\Git\\bin\\bash.exe',
     'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
     process.env.LOCALAPPDATA && `${process.env.LOCALAPPDATA}\\Programs\\Git\\bin\\bash.exe`,
   ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return (cachedBashPath = p);
+  for (const p of fixed) if (fs.existsSync(p)) return (cachedBashPath = p);
+
+  // 3. 扫 PATH：找直接包含 bash.exe 的目录（排除 WSL/Store stub），或位于 ...\Git\cmd|bin 的 Git 安装
+  const pathDirs = (process.env.PATH || '').split(';').filter(Boolean);
+  for (const dir of pathDirs) {
+    const direct = `${dir}\\bash.exe`;
+    if (fs.existsSync(direct) && !/\\System32\\|\\WindowsApps\\/i.test(direct)) {
+      return (cachedBashPath = direct);
+    }
+    const gitRoot = dir.match(/^(.*\\Git)(?:\\[^\\]+)?\\?$/i);
+    if (gitRoot) {
+      const guess = `${gitRoot[1]}\\bin\\bash.exe`;
+      if (fs.existsSync(guess)) return (cachedBashPath = guess);
+    }
   }
 
+  // 4. where.exe 兜底
   try {
     const out = execFileSync('where.exe', ['bash'], { encoding: 'utf-8' });
     for (const line of out.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
-      if (/\\System32\\/i.test(line)) continue;      // WSL
-      if (/\\WindowsApps\\/i.test(line)) continue;   // Store stub
+      if (/\\System32\\/i.test(line)) continue;
+      if (/\\WindowsApps\\/i.test(line)) continue;
       if (fs.existsSync(line)) return (cachedBashPath = line);
     }
-  } catch { /* where missing or bash absent */ }
+  } catch { /* ignored */ }
+
+  // 5. 暴力扫常见安装前缀（含非标位置如 E:\via\Git）
+  const drives = ['C:', 'D:', 'E:', 'F:', 'G:'];
+  const rels = [
+    '\\Git\\bin\\bash.exe',
+    '\\via\\Git\\bin\\bash.exe',
+    '\\Program Files\\Git\\bin\\bash.exe',
+    '\\Tools\\Git\\bin\\bash.exe',
+  ];
+  for (const d of drives) for (const r of rels) {
+    const p = d + r;
+    if (fs.existsSync(p)) return (cachedBashPath = p);
+  }
 
   return (cachedBashPath = '');
 }
@@ -71,7 +99,9 @@ export function generate(prompt, opts = {}) {
     const bash = findGitBash();
     if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash;
     console.error(`[claude_code] spawn: bash=${bash || '(none)'}  timeout=${timeoutMs}ms  promptLen=${prompt.length}`);
-    const proc = spawn('claude', ['-p', '--output-format', 'json'], { env });
+    // Windows 下 spawn 不走 PATHEXT，直接 spawn('claude') 会 ENOENT 找不到 claude.cmd。
+    // 用 shell:true 交给 cmd.exe 解析，prompt 仅经 stdin 注入，不入 argv，无注入风险。
+    const proc = spawn('claude', ['-p', '--output-format', 'json'], { env, shell: true });
     let stdout = '';
     let stderr = '';
     let settled = false;
