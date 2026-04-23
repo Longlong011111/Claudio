@@ -9,11 +9,18 @@ import { execFileSync } from 'node:child_process';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CACHE_DIR = path.resolve(__dirname, '../../data/cache/tts');
 
-// Davis: 成熟、低沉、略带思考感的男声，DJ 口播适配。
-// 其他候选：en-US-BrandonNeural（温暖年轻）、en-GB-RyanNeural（英音温和）、
-//          en-US-AvaMultilingualNeural（女声自然温暖）、en-US-EmmaMultilingualNeural（女声略低）。
-// 改这里切换音色；文件缓存按 voice 哈希，换音色不会污染旧缓存。
-export const DEFAULT_VOICE = 'en-US-DavisNeural';
+// Eric: 成熟、理性、有分量的男声，DJ 口播适配。
+// 其他确认可用的候选：
+//   - en-US-AndrewNeural           现代自然男声
+//   - en-US-AndrewMultilingualNeural 同上，多语种
+//   - en-GB-RyanNeural             英音温和绅士
+//   - en-US-AvaMultilingualNeural  女声自然温暖
+//   - en-US-EmmaMultilingualNeural 女声略低沉
+//   - en-GB-SoniaNeural            英音女声，平稳
+// ⚠️ 下列音色已被 Microsoft Edge Read Aloud 端点下架，选了会返回 0 字节：
+//   Davis、Brandon、Tony、Christopher（也在逐步收紧）
+// 改这里切换；文件缓存按 voice 哈希，换音色不会污染旧缓存。
+export const DEFAULT_VOICE = 'en-US-EricNeural';
 const DEFAULT_FORMAT = OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3;  // 96kbps：人声清晰度明显改善
 
 let cachedProxy;
