@@ -4,8 +4,13 @@
   "private": true,
   "workspaces": ["apps/server", "apps/desktop"],
   "scripts": {
-    "test": "npm run -ws test --if-present",
+    "dev": "concurrently -k -n TASTE,SERVER,DESKTOP -c blue,green,magenta \"npm:dev:taste\" \"npm:dev:server\" \"npm:dev:desktop\"",
+    "dev:taste": "cd apps/taste && uv run uvicorn main:app --port 8001 --reload",
     "dev:server": "npm run -w apps/server dev",
-    "dev:desktop": "npm run -w apps/desktop dev"
+    "dev:desktop": "npm run -w apps/desktop dev",
+    "test": "npm run -ws test --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
   }
 }
