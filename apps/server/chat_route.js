@@ -56,6 +56,7 @@ export function registerChat(app, db) {
         song_id: String(s.id),
         name:    s.name,
         artist:  artistOf(s),
+        cover:   s.album?.picUrl ?? s.al?.picUrl ?? null,
         url,
         query:   item.query,
       });

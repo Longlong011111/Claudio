@@ -76,8 +76,17 @@ export default function Player({ queue, say }) {
 
   return (
     <div className="player">
-      <div className="now-playing">{current ? current.name : '(nothing playing)'}</div>
-      <div className="artist">{current ? current.artist : '—'}</div>
+      <div className="track-row">
+        {current?.cover ? (
+          <img className="cover" src={current.cover} alt="" referrerPolicy="no-referrer" />
+        ) : (
+          <div className="cover cover-empty">♪</div>
+        )}
+        <div className="track-meta">
+          <div className="now-playing">{current ? current.name : '(nothing playing)'}</div>
+          <div className="artist">{current ? current.artist : '—'}</div>
+        </div>
+      </div>
       <div className="dj-say">{say}</div>
       <audio
         ref={audioRef}
