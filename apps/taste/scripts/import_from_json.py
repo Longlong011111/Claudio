@@ -102,32 +102,48 @@ def _strip_lrc_meta(lyric: str) -> str:
 
 
 def detect_language(track: dict) -> str:
-    """Pick a language bucket using lyric + name + artist text.
+    """Pick a language bucket from the lyric only (name/artist excluded — they're
+    metadata, not lyric language).
 
-    Order: instrumental -> ja (kana) -> ko (hangul) -> zh (CJK) -> en (ASCII) -> other.
-    Kana/Hangul are checked before CJK because JP/KR text often contains Han chars.
+    Majority-proportion rule: count chars of each script in the cleaned lyric,
+    then decide by threshold. English songs whose lyric file contains Chinese
+    credit lines like "作词 : XXX" must not be flagged as zh.
     """
-    lyric = track.get("lyric") or ""
-    name = track.get("name") or ""
-    artist = track.get("artist") or ""
+    import re
 
+    lyric = track.get("lyric") or ""
     if not lyric.strip():
         return "instrumental"
 
-    text = _strip_lrc_meta(lyric) + " " + name + " " + artist
+    # Strip timestamps, LRC tags, and credit lines
+    cleaned = _strip_lrc_meta(lyric)
+    credit_re = re.compile(
+        r"^\s*(?:作词|作曲|编曲|制作人|混音|录音|母带|出品|策划|统筹|监制|配唱|"
+        r"lyrics?|composer|arranger|producer|mixing|recording|mastering|written\s+by)"
+        r"\s*[:：]",
+        re.I | re.M,
+    )
+    cleaned = "\n".join(ln for ln in cleaned.split("\n") if not credit_re.match(ln))
+    if len(cleaned.strip()) < 10:
+        return "instrumental"
 
-    if _has_kana(text):
+    cjk = sum(1 for ch in cleaned if 0x4E00 <= ord(ch) <= 0x9FFF or 0x3400 <= ord(ch) <= 0x4DBF)
+    kana = sum(1 for ch in cleaned if 0x3040 <= ord(ch) <= 0x30FF)
+    hangul = sum(1 for ch in cleaned if 0xAC00 <= ord(ch) <= 0xD7AF)
+    latin = sum(1 for ch in cleaned if ("A" <= ch <= "Z") or ("a" <= ch <= "z"))
+    total = cjk + kana + hangul + latin
+
+    if total < 20:
+        return "instrumental"
+    if kana / total >= 0.05:
         return "ja"
-    if _has_hangul(text):
+    if hangul / total >= 0.10:
         return "ko"
-    if _has_cjk(text):
+    if cjk / total >= 0.50:
         return "zh"
-    # pure ASCII printable-ish?
-    try:
-        text.encode("ascii")
+    if latin / total >= 0.50:
         return "en"
-    except UnicodeEncodeError:
-        return "other"
+    return "other"
 
 
 # ---- main -------------------------------------------------------------------
