@@ -1,4 +1,10 @@
-import { login_qr_key, login_qr_create, login_qr_check } from 'NeteaseCloudMusicApi';
+import * as ncmNs from 'NeteaseCloudMusicApi';
+// CJS interop: when Node loads the CJS module, only the default export is populated.
+// Vitest's mock provides named exports directly. Handle both.
+const ncm = (typeof ncmNs.login_qr_key === 'function') ? ncmNs : ncmNs.default;
+const login_qr_key = ncm.login_qr_key;
+const login_qr_create = ncm.login_qr_create;
+const login_qr_check = ncm.login_qr_check;
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

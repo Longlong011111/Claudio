@@ -1,4 +1,17 @@
 import express from 'express';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { initDb } from './state.js';
+import { registerChat } from './chat_route.js';
+import { registerPlayEvent } from './play_event_route.js';
+import { registerNcmRoutes } from './ncm_routes.js';
+import { attachWs } from './ws_hub.js';
+import { setCookie } from './ncm_api.js';
+import { loadCookie } from './ncm_auth.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_DB_PATH = path.resolve(__dirname, '../../data/state.db');
 
 export function createApp() {
   const app = express();
@@ -7,11 +20,32 @@ export function createApp() {
   return app;
 }
 
-// 直接运行时才 listen；被 import 时不自动启动（便于测试）
-const isDirectRun = !!process.argv[1]
-  && import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}`;
-if (isDirectRun) {
+export function startServer({ port = 8080, dbPath = DEFAULT_DB_PATH } = {}) {
+  const db = initDb(dbPath);
+  setCookie(loadCookie()); // 上次扫过码的话直接恢复
+
   const app = createApp();
+  registerChat(app, db);
+  registerPlayEvent(app, db);
+  registerNcmRoutes(app);
+
+  const server = http.createServer(app);
+  const hub = attachWs(server);
+
+  return new Promise((resolve) => {
+    server.listen(port, () => {
+      console.log(`[server] listening on :${port}  db=${dbPath}`);
+      resolve({ app, server, db, hub });
+    });
+  });
+}
+
+const isDirectRun = !!process.argv[1]
+  && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectRun) {
   const port = Number(process.env.PORT ?? 8080);
-  app.listen(port, () => console.log(`[server] listening on :${port}`));
+  startServer({ port }).catch((err) => {
+    console.error('[server] failed to start:', err);
+    process.exit(1);
+  });
 }

@@ -1,4 +1,9 @@
-import { search as _search, song_url_v1 } from 'NeteaseCloudMusicApi';
+import * as ncmNs from 'NeteaseCloudMusicApi';
+// CJS interop: when Node loads the CJS module, only the default export is populated.
+// Vitest's mock provides named exports directly. Handle both.
+const ncm = (typeof ncmNs.search === 'function') ? ncmNs : ncmNs.default;
+const _search = ncm.search;
+const song_url_v1 = ncm.song_url_v1;
 
 let currentCookie = '';
 
