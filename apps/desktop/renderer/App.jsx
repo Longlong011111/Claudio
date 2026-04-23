@@ -7,6 +7,7 @@ import Charmander from './components/Charmander.jsx';
 export default function App() {
   const [queue, setQueue] = useState([]);
   const [say, setSay] = useState('');
+  const [djAudioUrl, setDjAudioUrl] = useState(null);
   const [now, setNow] = useState(new Date());
   const [showLogin, setShowLogin] = useState(false);
 
@@ -27,10 +28,14 @@ export default function App() {
 
       <div className="clock">{now.toLocaleTimeString('en-GB', { hour12: false })}</div>
 
-      <Player queue={queue} say={say} />
+      <Player queue={queue} say={say} djAudioUrl={djAudioUrl} />
 
       <Chat
-        onResponse={(r) => { setQueue(r.queue || []); setSay(r.say || ''); }}
+        onResponse={(r) => {
+          setQueue(r.queue || []);
+          setSay(r.say || '');
+          setDjAudioUrl(r.dj_audio_url || null);
+        }}
         onNeedLogin={() => setShowLogin(true)}
       />
 

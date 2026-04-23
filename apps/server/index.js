@@ -1,5 +1,6 @@
 import express from 'express';
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initDb } from './state.js';
@@ -12,6 +13,7 @@ import { loadCookie } from './ncm_auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DB_PATH = path.resolve(__dirname, '../../data/state.db');
+const DEFAULT_TTS_CACHE_DIR = path.resolve(__dirname, '../../data/cache/tts');
 
 export function createApp() {
   const app = express();
@@ -33,6 +35,9 @@ export function startServer({ port = 8080, dbPath = DEFAULT_DB_PATH } = {}) {
   setCookie(loadCookie()); // 上次扫过码的话直接恢复
 
   const app = createApp();
+  // 把 TTS 缓存目录作为静态资源暴露；/tts/<hash>.mp3 直接被前端 <audio> 加载
+  fs.mkdirSync(DEFAULT_TTS_CACHE_DIR, { recursive: true });
+  app.use('/tts', express.static(DEFAULT_TTS_CACHE_DIR, { maxAge: '1d', fallthrough: false }));
   registerChat(app, db);
   registerPlayEvent(app, db);
   registerNcmRoutes(app);

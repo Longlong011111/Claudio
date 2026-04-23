@@ -1,6 +1,7 @@
 import { build as buildPrompt } from './context.js';
 import { generate as brainGenerate } from './brain_adapter.js';
 import { search, songUrl } from './ncm_api.js';
+import { synth as synthTts } from './tts.js';
 
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
@@ -62,11 +63,24 @@ export function registerChat(app, db) {
       });
     }
 
+    // 合成 DJ 人声（失败不阻塞链路）
+    let dj_audio_url = null;
+    const sayText = brainOut.say?.trim();
+    if (sayText) {
+      try {
+        const { hash } = await synthTts(sayText);
+        dj_audio_url = `/tts/${hash}.mp3`;
+      } catch (err) {
+        console.error('[chat] tts_synth_failed:', err?.message || err);
+      }
+    }
+
     res.json({
       say:    brainOut.say ?? '',
       queue,
       reason: brainOut.reason ?? '',
       segue:  brainOut.segue ?? '',
+      dj_audio_url,
     });
   });
 }

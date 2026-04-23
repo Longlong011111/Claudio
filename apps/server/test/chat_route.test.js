@@ -11,11 +11,16 @@ vi.mock('../ncm_api.js', () => ({
   search: vi.fn(),
   songUrl: vi.fn(),
 }));
+vi.mock('../tts.js', () => ({
+  synth: vi.fn(async () => ({ path: '/tmp/fake.mp3', hash: 'deadbeef', cached: true })),
+  DEFAULT_VOICE: 'test-voice',
+}));
 
 const { createApp } = await import('../index.js');
 const { registerChat } = await import('../chat_route.js');
 const brain = await import('../brain_adapter.js');
 const ncm = await import('../ncm_api.js');
+const tts = await import('../tts.js');
 
 function buildApp() {
   const db = new Database(':memory:');
@@ -73,12 +78,24 @@ describe('POST /api/chat', () => {
     });
     expect(r.body.reason).toBe('vibes');
     expect(r.body.segue).toBe('next');
+    expect(r.body.dj_audio_url).toBe('/tts/deadbeef.mp3');
+    expect(tts.synth).toHaveBeenCalledWith('Here we go');
 
     const convs = db.prepare('SELECT role, text FROM conversations ORDER BY id').all();
     expect(convs).toEqual([
       { role: 'user', text: '给我来点提神的' },
       { role: 'assistant', text: 'Here we go' },
     ]);
+  });
+
+  it('falls through with null dj_audio_url when tts fails', async () => {
+    brain.generate.mockResolvedValueOnce({ say: 'Hello', play: [], reason: '', segue: '' });
+    tts.synth.mockRejectedValueOnce(new Error('edge ws refused'));
+    const { app } = buildApp();
+    const r = await request(app).post('/api/chat').send({ text: 'hi' });
+    expect(r.status).toBe(200);
+    expect(r.body.say).toBe('Hello');
+    expect(r.body.dj_audio_url).toBeNull();
   });
 
   it('returns empty queue and still logs when brain requests no music', async () => {
