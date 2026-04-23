@@ -27,6 +27,7 @@ data/cache/
 data/pids/
 data/logs/
 data/crashes/
+data/import/
 
 # secrets
 .env
