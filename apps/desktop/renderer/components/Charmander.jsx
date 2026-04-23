@@ -1,39 +1,54 @@
 import React from 'react';
 
-// 简化像素卡通风小火龙头像。非 Nintendo 原版，自己画，避免版权；保留橙身+火焰尾标志性元素。
-export default function Charmander({ size = 28 }) {
+// 圆形白底像素风小龙——用户头像（发消息时显示在左侧）。
+// 纯 rect + crispEdges，避免抗锯齿让像素感丢失。
+export default function Charmander({ size = 22, className = '' }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="0 0 32 32"
       xmlns="http://www.w3.org/2000/svg"
-      style={{ verticalAlign: 'middle', flexShrink: 0 }}
-      aria-label="Claudio"
+      shapeRendering="crispEdges"
+      className={className}
+      style={{ verticalAlign: 'middle', flexShrink: 0, display: 'inline-block' }}
+      aria-label="user"
     >
-      {/* Tail */}
-      <path d="M48,38 Q56,32 58,24" stroke="#ff8c1a" strokeWidth="5" strokeLinecap="round" fill="none"/>
-      {/* Flame (outer + inner) */}
-      <path d="M53,20 Q58,22 61,15 Q63,24 57,30 Q52,26 53,20Z" fill="#ffcc00"/>
-      <path d="M55,22 Q58,23 60,18 Q61,24 57,28 Q54,25 55,22Z" fill="#ff6a00"/>
-      {/* Body */}
-      <ellipse cx="28" cy="44" rx="15" ry="13" fill="#ff8c1a"/>
-      <ellipse cx="28" cy="48" rx="9" ry="8" fill="#ffd28c"/>
-      {/* Head */}
-      <ellipse cx="28" cy="24" rx="16" ry="14" fill="#ff8c1a"/>
-      {/* Eyes */}
-      <circle cx="22" cy="22" r="2.6" fill="#0a0a0a"/>
-      <circle cx="34" cy="22" r="2.6" fill="#0a0a0a"/>
-      <circle cx="23" cy="21" r="0.9" fill="#fff"/>
-      <circle cx="35" cy="21" r="0.9" fill="#fff"/>
-      {/* Smile */}
-      <path d="M22,28 Q28,32 34,28" stroke="#8a3600" strokeWidth="1.3" fill="none" strokeLinecap="round"/>
-      {/* Feet */}
-      <ellipse cx="20" cy="56" rx="5" ry="3" fill="#ff8c1a"/>
-      <ellipse cx="36" cy="56" rx="5" ry="3" fill="#ff8c1a"/>
-      {/* Arms */}
-      <ellipse cx="13" cy="40" rx="4" ry="3" fill="#ff8c1a" transform="rotate(-25 13 40)"/>
-      <ellipse cx="43" cy="40" rx="4" ry="3" fill="#ff8c1a" transform="rotate(25 43 40)"/>
+      {/* White round background */}
+      <circle cx="16" cy="16" r="15" fill="#ffffff" stroke="#0cff7f44" strokeWidth="1" />
+
+      {/* Small horns */}
+      <rect x="10" y="7"  width="2" height="3" fill="#ff7a1a" />
+      <rect x="20" y="7"  width="2" height="3" fill="#ff7a1a" />
+
+      {/* Head main block */}
+      <rect x="9"  y="10" width="14" height="11" fill="#ff7a1a" />
+      {/* Head rounded corners (fake rounding with extra rects) */}
+      <rect x="8"  y="11" width="1"  height="9"  fill="#ff7a1a" />
+      <rect x="23" y="11" width="1"  height="9"  fill="#ff7a1a" />
+
+      {/* Darker outline on top */}
+      <rect x="9"  y="10" width="14" height="1"  fill="#c94e00" />
+
+      {/* Belly patch */}
+      <rect x="11" y="16" width="10" height="5"  fill="#ffd28c" />
+
+      {/* Eyes (big cute black + white highlight) */}
+      <rect x="11" y="13" width="3"  height="3"  fill="#0a0a0a" />
+      <rect x="18" y="13" width="3"  height="3"  fill="#0a0a0a" />
+      <rect x="12" y="13" width="1"  height="1"  fill="#ffffff" />
+      <rect x="19" y="13" width="1"  height="1"  fill="#ffffff" />
+
+      {/* Nostrils */}
+      <rect x="13" y="19" width="1"  height="1"  fill="#8a3600" />
+      <rect x="18" y="19" width="1"  height="1"  fill="#8a3600" />
+
+      {/* Tiny smile */}
+      <rect x="14" y="20" width="4"  height="1"  fill="#8a3600" />
+
+      {/* Little flame accent (top-right, hints at dragon nature) */}
+      <rect x="24" y="9"  width="1"  height="2"  fill="#ffcc00" />
+      <rect x="25" y="10" width="1"  height="2"  fill="#ff6a00" />
     </svg>
   );
 }

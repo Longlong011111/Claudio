@@ -4,6 +4,7 @@ const searchMock = vi.fn();
 const songUrlMock = vi.fn();
 
 vi.mock('NeteaseCloudMusicApi', () => ({
+  cloudsearch: (...args) => searchMock(...args),
   search: (...args) => searchMock(...args),
   song_url_v1: (...args) => songUrlMock(...args),
   login_qr_key: vi.fn(),

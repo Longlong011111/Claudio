@@ -9,8 +9,12 @@ import { execFileSync } from 'node:child_process';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CACHE_DIR = path.resolve(__dirname, '../../data/cache/tts');
 
-export const DEFAULT_VOICE = 'en-US-ChristopherNeural';     // 磁性成熟男声
-const DEFAULT_FORMAT = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3;
+// Davis: 成熟、低沉、略带思考感的男声，DJ 口播适配。
+// 其他候选：en-US-BrandonNeural（温暖年轻）、en-GB-RyanNeural（英音温和）、
+//          en-US-AvaMultilingualNeural（女声自然温暖）、en-US-EmmaMultilingualNeural（女声略低）。
+// 改这里切换音色；文件缓存按 voice 哈希，换音色不会污染旧缓存。
+export const DEFAULT_VOICE = 'en-US-DavisNeural';
+const DEFAULT_FORMAT = OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3;  // 96kbps：人声清晰度明显改善
 
 let cachedProxy;
 function detectLocalProxy() {

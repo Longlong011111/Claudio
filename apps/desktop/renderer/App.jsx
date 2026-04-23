@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import Chat from './components/Chat.jsx';
 import Player from './components/Player.jsx';
 import QrLogin from './components/QrLogin.jsx';
-import Charmander from './components/Charmander.jsx';
 
 export default function App() {
   const [queue, setQueue] = useState([]);
@@ -19,10 +18,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <Charmander size={26} />
-          <span className="logo">CLAUDIO</span>
-        </div>
+        <span className="logo">CLAUDIO</span>
         <span className="on-air">● ON AIR</span>
       </header>
 

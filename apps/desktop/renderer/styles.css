@@ -78,8 +78,8 @@ body {
   user-select: text;
 }
 .msg { margin: 4px 0; white-space: pre-wrap; word-break: break-word; }
+.msg-avatar { margin-right: 6px; vertical-align: middle; }
 .msg-user { color: #eaeaea; }
-.msg-user::before { content: '> '; color: #0cff7f; }
 .msg-assistant { color: #0cff7f; }
 .msg-assistant::before { content: '♪ '; }
 .msg-system { color: #888; font-size: 11px; }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import Charmander from './Charmander.jsx';
 
 export default function Chat({ onResponse }) {
   const [input, setInput] = useState('');
@@ -73,7 +74,10 @@ export default function Chat({ onResponse }) {
     <div className="chat">
       <div className="messages">
         {messages.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}`}>{m.text}</div>
+          <div key={i} className={`msg msg-${m.role}`}>
+            {m.role === 'user' && <Charmander size={18} className="msg-avatar" />}
+            {m.text}
+          </div>
         ))}
         <div ref={messagesEndRef} />
       </div>
