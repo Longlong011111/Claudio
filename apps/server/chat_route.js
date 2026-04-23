@@ -36,8 +36,9 @@ export function registerChat(app, db) {
 
     let brainOut;
     try {
-      brainOut = await brainGenerate(prompt);
+      brainOut = await brainGenerate(prompt, { timeoutMs: 60000 });
     } catch (err) {
+      console.error('[chat] brain_failed:', err?.stack || err);
       return res.status(500).json({ error: 'brain_failed', detail: String(err) });
     }
 

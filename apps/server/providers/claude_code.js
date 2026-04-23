@@ -70,6 +70,7 @@ export function generate(prompt, opts = {}) {
     const env = { ...process.env };
     const bash = findGitBash();
     if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash;
+    console.error(`[claude_code] spawn: bash=${bash || '(none)'}  timeout=${timeoutMs}ms  promptLen=${prompt.length}`);
     const proc = spawn('claude', ['-p', '--output-format', 'json'], { env });
     let stdout = '';
     let stderr = '';
