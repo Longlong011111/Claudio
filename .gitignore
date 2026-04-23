@@ -1,0 +1,42 @@
+# deps
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# build
+dist/
+build/
+out/
+dist-renderer/
+.vite/
+
+# test cache
+.pytest_cache/
+coverage/
+.nyc_output/
+
+# runtime data（不入 git）
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.bak
+data/*.npz
+data/ncm_cookie.txt
+data/cache/
+data/pids/
+data/logs/
+data/crashes/
+
+# secrets
+.env
+.env.local
+
+# editors
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+*.log

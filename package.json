@@ -1,0 +1,11 @@
+{
+  "name": "claudio",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": ["apps/server", "apps/desktop"],
+  "scripts": {
+    "test": "npm run -ws test --if-present",
+    "dev:server": "npm run -w apps/server dev",
+    "dev:desktop": "npm run -w apps/desktop dev"
+  }
+}
