@@ -1,13 +1,40 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import Chat from './components/Chat.jsx';
+import Player from './components/Player.jsx';
+import QrLogin from './components/QrLogin.jsx';
 
 export default function App() {
+  const [queue, setQueue] = useState([]);
+  const [say, setSay] = useState('');
+  const [now, setNow] = useState(new Date());
+  const [showLogin, setShowLogin] = useState(false);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
   return (
     <div className="app">
       <header className="topbar">
-        <span className="logo">Claudio</span>
+        <span className="logo">CLAUDIO</span>
         <span className="on-air">● ON AIR</span>
       </header>
-      <main className="body"><p>Booting...</p></main>
+
+      <div className="clock">{now.toLocaleTimeString('en-GB', { hour12: false })}</div>
+
+      <Player queue={queue} say={say} />
+
+      <Chat
+        onResponse={(r) => { setQueue(r.queue || []); setSay(r.say || ''); }}
+        onNeedLogin={() => setShowLogin(true)}
+      />
+
+      <footer className="footer">
+        <button className="link-btn" onClick={() => setShowLogin(true)}>网易云扫码登录</button>
+      </footer>
+
+      {showLogin && <QrLogin onClose={() => setShowLogin(false)} />}
     </div>
   );
 }
