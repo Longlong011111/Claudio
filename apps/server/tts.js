@@ -20,7 +20,7 @@ const DEFAULT_CACHE_DIR = path.resolve(__dirname, '../../data/cache/tts');
 // ⚠️ 下列音色已被 Microsoft Edge Read Aloud 端点下架，选了会返回 0 字节：
 //   Davis、Brandon、Tony、Christopher（也在逐步收紧）
 // 改这里切换；文件缓存按 voice 哈希，换音色不会污染旧缓存。
-export const DEFAULT_VOICE = 'en-US-EricNeural';
+export const DEFAULT_VOICE = 'en-GB-RyanNeural';
 const DEFAULT_FORMAT = OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3;  // 96kbps：人声清晰度明显改善
 
 let cachedProxy;
