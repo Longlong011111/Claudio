@@ -1,7 +1,12 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
+const { createTray } = require('./tray');
+const { registerToggleShortcut, unregisterAll } = require('./shortcut');
 
 const DEV = !app.isPackaged;
+
+let mainWindow = null;
+let tray = null;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -10,7 +15,6 @@ function createWindow() {
     resizable: false,
     frame: false,
     alwaysOnTop: true,
-    skipTaskbar: false,
     backgroundColor: '#0a0a0a',
     webPreferences: {
       contextIsolation: true,
@@ -24,16 +28,28 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, '../dist-renderer/index.html'));
   }
+  // 点 X 时隐藏到托盘而非退出
+  win.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
   return win;
 }
 
 app.whenReady().then(() => {
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  mainWindow = createWindow();
+  tray = createTray(mainWindow, {
+    onQuit: () => { app.isQuitting = true; app.quit(); },
   });
+  registerToggleShortcut(mainWindow, 'Control+Alt+C');
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+app.on('will-quit', () => {
+  unregisterAll();
+});
+// Windows/Linux: 即便所有窗口关闭也不退（托盘驻留）
+app.on('window-all-closed', (e) => {
+  e?.preventDefault?.();
 });
