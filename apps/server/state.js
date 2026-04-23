@@ -1,0 +1,52 @@
+import Database from 'better-sqlite3';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS conversations (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts         INTEGER NOT NULL,
+  role       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  provider   TEXT,
+  tokens_in  INTEGER,
+  tokens_out INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS plays (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts                 INTEGER NOT NULL,
+  song_id            TEXT NOT NULL,
+  action             TEXT NOT NULL,
+  duration_played_ms INTEGER,
+  duration_total_ms  INTEGER,
+  source             TEXT,
+  context_json       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS kv (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tts_cache (
+  hash       TEXT PRIMARY KEY,
+  text       TEXT NOT NULL,
+  voice_id   TEXT NOT NULL,
+  file_path  TEXT NOT NULL,
+  bytes      INTEGER,
+  created_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_plays_ts   ON plays(ts);
+CREATE INDEX IF NOT EXISTS idx_plays_song ON plays(song_id);
+`;
+
+/**
+ * @param {string} dbPath
+ * @returns {import('better-sqlite3').Database}
+ */
+export function initDb(dbPath) {
+  const db = new Database(dbPath);
+  db.pragma('journal_mode = WAL');
+  db.exec(SCHEMA);
+  return db;
+}
