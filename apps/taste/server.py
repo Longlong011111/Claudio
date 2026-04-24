@@ -57,16 +57,22 @@ _state: dict = {
 
 
 def load_state() -> tuple[bool, str]:
-    con = sqlite3.connect(_state["taste_db"])
+    try:
+        con = sqlite3.connect(_state["taste_db"])
+    except sqlite3.OperationalError as err:
+        with _lock:
+            _state["profile"] = None
+            _state["feat_by_sid"] = {}
+            _state["sample_count"] = 0
+            _state["profile_ts"] = 0
+            _state["loaded_at"] = int(time.time() * 1000)
+        return False, f"taste.db unreadable ({err}); ranking disabled"
+
     try:
         row = con.execute(
             "SELECT vec, sample_count, updated_at FROM profile WHERE id = ?",
             (_state["profile_id"],),
         ).fetchone()
-        if not row:
-            return False, f"profile id={_state['profile_id']} not found; run build_profile.py"
-        vec_blob, sample_count, updated_at = row
-        profile = np.frombuffer(vec_blob, dtype=np.float32)
         feat_by_sid: dict[str, np.ndarray] = {}
         for sid, blob in con.execute(
             "SELECT song_id, feat_vec FROM tracks WHERE feat_vec IS NOT NULL"
@@ -74,6 +80,21 @@ def load_state() -> tuple[bool, str]:
             feat_by_sid[str(sid)] = np.frombuffer(blob, dtype=np.float32)
     finally:
         con.close()
+
+    if not row:
+        with _lock:
+            _state["profile"] = None
+            _state["feat_by_sid"] = feat_by_sid
+            _state["sample_count"] = 0
+            _state["profile_ts"] = 0
+            _state["loaded_at"] = int(time.time() * 1000)
+        return False, (
+            f"profile id={_state['profile_id']} not found; "
+            f"ranking will pass through until build_profile.py is run"
+        )
+
+    vec_blob, sample_count, updated_at = row
+    profile = np.frombuffer(vec_blob, dtype=np.float32)
 
     with _lock:
         _state["profile"] = profile
@@ -106,8 +127,14 @@ def rank(candidates: list[str], now_ms: int) -> list[dict]:
         profile = _state["profile"]
         feat_by_sid = _state["feat_by_sid"]
 
+    # No profile yet: pass through in input order so chat_route's applyRank
+    # preserves Claude's queue.
     if profile is None:
-        return []
+        return [
+            {"song_id": str(sid), "score": 0.0, "cosine": None,
+             "recent": False, "reason": "no profile loaded"}
+            for sid in candidates
+        ]
 
     recent = recent_play_set(candidates, now_ms)
     out: list[dict] = []
@@ -208,8 +235,8 @@ def main() -> int:
 
     ok, msg = load_state()
     print(f"[rank] {msg}", file=sys.stderr)
-    if not ok:
-        return 1
+    # Don't bail on !ok: a missing profile is a valid "first run" state;
+    # the server still accepts /rank and returns pass-through results.
 
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"[rank] listening on http://{args.host}:{args.port}", file=sys.stderr)

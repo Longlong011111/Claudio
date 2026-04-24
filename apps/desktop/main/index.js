@@ -2,6 +2,7 @@ const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 const { createTray } = require('./tray');
 const { registerToggleShortcut, unregisterAll } = require('./shortcut');
+const { startAll: startServices, stopAll: stopServices } = require('./services');
 
 // 让 Chromium 不走系统代理访问本机 loopback，避免 VPN/代理导致 fetch 127.0.0.1 返回 502
 app.commandLine.appendSwitch('proxy-bypass-list', '<local>;127.0.0.1;localhost;[::1]');
@@ -42,6 +43,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  startServices();
   mainWindow = createWindow();
   tray = createTray(mainWindow, {
     onQuit: () => { app.isQuitting = true; app.quit(); },
@@ -49,8 +51,12 @@ app.whenReady().then(() => {
   registerToggleShortcut(mainWindow, 'Control+Alt+C');
 });
 
+app.on('before-quit', () => {
+  stopServices();
+});
 app.on('will-quit', () => {
   unregisterAll();
+  stopServices();
 });
 // Windows/Linux: 即便所有窗口关闭也不退（托盘驻留）
 app.on('window-all-closed', (e) => {
