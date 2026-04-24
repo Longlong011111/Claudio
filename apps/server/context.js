@@ -29,10 +29,11 @@ function loadPersona() {
  *   history?: Array<{role:string, text:string}>,
  *   plays?: Array<{action:string, song_id:string}>,
  *   now?: Date,
+ *   autoplay?: boolean,
  * }} args
  * @returns {string}
  */
-export function build({ userMsg, history = [], plays = [], now = new Date() }) {
+export function build({ userMsg, history = [], plays = [], now = new Date(), autoplay = false }) {
   const persona = loadPersona();
   const env = [
     `Current time: ${now.toISOString()}`,
@@ -44,6 +45,18 @@ export function build({ userMsg, history = [], plays = [], now = new Date() }) {
 
   const playLines = plays.slice(-20).map(p => `${p.action}: ${p.song_id}`);
   const playText = playLines.length ? playLines.join('\n') : '(none)';
+
+  const userSection = autoplay
+    ? [
+        '# Autoplay Continuation',
+        'The listener did not speak — the previous queue just finished playing.',
+        'Pick the show back up: briefly reference what was just played',
+        '(see Recent Plays above) in the `say` field, then queue 2-3 more',
+        'tracks that follow the same vibe. Keep the DJ intro short (1-2',
+        'sentences) and make it feel like a seamless bridge rather than a',
+        'fresh greeting.',
+      ].join('\n')
+    : ['# User Says', userMsg].join('\n');
 
   return [
     '# Persona',
@@ -58,8 +71,7 @@ export function build({ userMsg, history = [], plays = [], now = new Date() }) {
     '# Recent Plays',
     playText,
     '',
-    '# User Says',
-    userMsg,
+    userSection,
     '',
     '# Output Format',
     OUTPUT_SCHEMA,

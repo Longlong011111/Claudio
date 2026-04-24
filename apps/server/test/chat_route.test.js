@@ -130,6 +130,31 @@ describe('POST /api/chat', () => {
     expect(r.body.error).toBe('brain_failed');
   });
 
+  it('accepts autoplay without text and suppresses conversation log', async () => {
+    brain.generate.mockResolvedValueOnce({
+      say: 'Keeping it rolling.',
+      play: [{ query: 'next vibe' }],
+      reason: 'bridge', segue: '',
+    });
+    ncm.search.mockResolvedValueOnce([{ id: 999, name: 'Next', ar: [{ name: 'A' }] }]);
+    ncm.songUrl.mockResolvedValueOnce('https://m7/next.mp3');
+
+    const { app, db } = buildApp();
+    const r = await request(app).post('/api/chat').send({ autoplay: true });
+
+    expect(r.status).toBe(200);
+    expect(r.body.queue).toHaveLength(1);
+    expect(r.body.say).toBe('Keeping it rolling.');
+    // brain is asked with an autoplay-flagged prompt (no 'user' role log)
+    const brainArg = brain.generate.mock.calls[0][0];
+    expect(brainArg).toContain('Autoplay Continuation');
+    expect(brainArg).not.toContain('# User Says');
+
+    const convs = db.prepare("SELECT role FROM conversations").all();
+    // only the assistant reply is stamped; no user row for the autoplay trigger
+    expect(convs.map((c) => c.role)).toEqual(['assistant']);
+  });
+
   it('reorders queue by rank server output and annotates scores', async () => {
     brain.generate.mockResolvedValueOnce({
       say: 'go',

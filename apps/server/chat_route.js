@@ -26,15 +26,18 @@ export function registerChat(app, db) {
 
   app.post('/api/chat', async (req, res) => {
     const text = req.body?.text;
-    if (!text || typeof text !== 'string') {
+    const autoplay = !!req.body?.autoplay;
+    if (!autoplay && (!text || typeof text !== 'string')) {
       return res.status(400).json({ error: 'missing_text' });
     }
 
-    insertConv.run(Date.now(), 'user', text, null);
+    // Don't stamp the conversation log for autoplay — it's a system trigger,
+    // not the user talking; logging it would pollute the LLM's history.
+    if (!autoplay) insertConv.run(Date.now(), 'user', text, null);
 
     const history = loadHistory.all().reverse();
     const plays = loadPlays.all().reverse();
-    const prompt = buildPrompt({ userMsg: text, history, plays });
+    const prompt = buildPrompt({ userMsg: text || '', history, plays, autoplay });
 
     let brainOut;
     try {
