@@ -2,6 +2,7 @@ import { build as buildPrompt } from './context.js';
 import { generate as brainGenerate } from './brain_adapter.js';
 import { search, songUrl } from './ncm_api.js';
 import { synth as synthTts } from './tts.js';
+import { rerank, applyRank } from './taste_rank.js';
 
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
@@ -63,6 +64,10 @@ export function registerChat(app, db) {
       });
     }
 
+    // 按 taste profile 重排（rank 服务挂了就原样返回）
+    const ranked = await rerank(queue.map((q) => q.song_id));
+    const orderedQueue = applyRank(queue, ranked);
+
     // 合成 DJ 人声（失败不阻塞链路）
     let dj_audio_url = null;
     const sayText = brainOut.say?.trim();
@@ -77,7 +82,7 @@ export function registerChat(app, db) {
 
     res.json({
       say:    brainOut.say ?? '',
-      queue,
+      queue:  orderedQueue,
       reason: brainOut.reason ?? '',
       segue:  brainOut.segue ?? '',
       dj_audio_url,

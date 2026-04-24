@@ -15,12 +15,28 @@ vi.mock('../tts.js', () => ({
   synth: vi.fn(async () => ({ path: '/tmp/fake.mp3', hash: 'deadbeef', cached: true })),
   DEFAULT_VOICE: 'test-voice',
 }));
+vi.mock('../taste_rank.js', () => ({
+  rerank: vi.fn(async () => null),
+  applyRank: vi.fn((queue, ranked) => {
+    if (!ranked) return queue;
+    const byId = new Map(ranked.map((r, i) => [r.song_id, { idx: i, ...r }]));
+    const annotated = queue.map((q) => {
+      const r = byId.get(q.song_id);
+      return r
+        ? { ...q, rank_score: r.score, rank_recent: !!r.recent, _i: r.idx }
+        : { ...q, rank_score: null, rank_recent: false, _i: Infinity };
+    });
+    annotated.sort((a, b) => a._i - b._i);
+    return annotated.map(({ _i, ...rest }) => rest);
+  }),
+}));
 
 const { createApp } = await import('../index.js');
 const { registerChat } = await import('../chat_route.js');
 const brain = await import('../brain_adapter.js');
 const ncm = await import('../ncm_api.js');
 const tts = await import('../tts.js');
+const taste = await import('../taste_rank.js');
 
 function buildApp() {
   const db = new Database(':memory:');
@@ -112,5 +128,31 @@ describe('POST /api/chat', () => {
     const r = await request(app).post('/api/chat').send({ text: 'hi' });
     expect(r.status).toBe(500);
     expect(r.body.error).toBe('brain_failed');
+  });
+
+  it('reorders queue by rank server output and annotates scores', async () => {
+    brain.generate.mockResolvedValueOnce({
+      say: 'go',
+      play: [{ query: 'a' }, { query: 'b' }, { query: 'c' }],
+      reason: '', segue: '',
+    });
+    ncm.search
+      .mockResolvedValueOnce([{ id: 101, name: 'A', ar: [{ name: 'x' }] }])
+      .mockResolvedValueOnce([{ id: 102, name: 'B', ar: [{ name: 'y' }] }])
+      .mockResolvedValueOnce([{ id: 103, name: 'C', ar: [{ name: 'z' }] }]);
+    ncm.songUrl
+      .mockResolvedValueOnce('u1').mockResolvedValueOnce('u2').mockResolvedValueOnce('u3');
+    taste.rerank.mockResolvedValueOnce([
+      { song_id: '103', score: 0.9, cosine: 0.9, recent: false },
+      { song_id: '101', score: 0.5, cosine: 0.7, recent: true },
+      { song_id: '102', score: 0.0, cosine: null, recent: false },
+    ]);
+
+    const { app } = buildApp();
+    const r = await request(app).post('/api/chat').send({ text: 'hi' });
+    expect(r.status).toBe(200);
+    expect(r.body.queue.map((q) => q.song_id)).toEqual(['103', '101', '102']);
+    expect(r.body.queue[0].rank_score).toBe(0.9);
+    expect(r.body.queue[1].rank_recent).toBe(true);
   });
 });
