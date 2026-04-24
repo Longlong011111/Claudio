@@ -4,6 +4,7 @@
 
 const RANK_URL = process.env.CLAUDIO_RANK_URL || 'http://127.0.0.1:5179';
 const TIMEOUT_MS = Number(process.env.CLAUDIO_RANK_TIMEOUT_MS ?? 3000);
+const REBUILD_TIMEOUT_MS = Number(process.env.CLAUDIO_RANK_REBUILD_TIMEOUT_MS ?? 30000);
 
 /**
  * @param {string[]} songIds
@@ -26,6 +27,31 @@ export async function rerank(songIds) {
     return Array.isArray(data?.ranked) ? data.ranked : null;
   } catch (err) {
     console.warn('[rank] skipping rerank:', err?.message || String(err));
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Ask the rank server to rebuild the profile from the latest plays and
+ * hot-reload it. Fire-and-forget; callers should not block on this.
+ * @returns {Promise<{sample_count:number, updated_at:number}|null>}
+ */
+export async function rebuild() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REBUILD_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${RANK_URL}/rebuild`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`rebuild http ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.warn('[rank] rebuild failed:', err?.message || String(err));
     return null;
   } finally {
     clearTimeout(timer);

@@ -51,19 +51,23 @@ LYRIC_DIM = 1024
 FEAT_DIM = LANG_DIM + ERA_DIM + LYRIC_DIM
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
-    ap.add_argument("--state-db", default="E:/Claudio/data/state.db")
-    ap.add_argument("--profile-id", type=int, default=0)
-    ap.add_argument("--now-ms", type=int, default=None,
-                    help="override current epoch ms (for reproducible runs)")
-    args = ap.parse_args()
+def build_profile(taste_db: str, state_db: str,
+                  profile_id: int = 0, now_ms: int | None = None,
+                  verbose: bool = True) -> dict:
+    """Rebuild the taste profile from state.db plays + taste.db feat_vecs.
 
-    now_ms = args.now_ms if args.now_ms is not None else int(time.time() * 1000)
+    Returns a stats dict with sample_count, tag_weights, and L2 norm.
+    Callable from apps/taste/server.py for hot rebuilds (no subprocess).
+    """
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
 
-    tcon = sqlite3.connect(args.taste_db)
-    scon = sqlite3.connect(args.state_db)
+    def _log(msg: str) -> None:
+        if verbose:
+            print(msg)
+
+    tcon = sqlite3.connect(taste_db)
+    scon = sqlite3.connect(state_db)
     try:
         # Load feat_vec for every track that has one (should be all 1142).
         feat_by_sid: dict[str, np.ndarray] = {}
@@ -75,13 +79,13 @@ def main() -> None:
             sid, lang, year, blob = row
             feat_by_sid[str(sid)] = np.frombuffer(blob, dtype=np.float32)
             lang_by_sid[str(sid)] = lang
-        print(f"[profile] tracks with feat_vec: {len(feat_by_sid)}")
+        _log(f"[profile] tracks with feat_vec: {len(feat_by_sid)}")
 
         # Pull every play.
         plays = scon.execute(
             "SELECT action, ts, song_id, source FROM plays"
         ).fetchall()
-        print(f"[profile] plays total         : {len(plays)}")
+        _log(f"[profile] plays total         : {len(plays)}")
 
         accum = np.zeros(FEAT_DIM, dtype=np.float64)  # float64 to avoid fp drift
         sample_count = 0
@@ -118,15 +122,15 @@ def main() -> None:
                 ei = int(np.argmax(era_slice))
                 era_w[ERA_LABELS[ei]] += w
 
-        print(f"[profile] plays contributing  : {sample_count}")
-        print(f"[profile] by_action           : {dict(by_action)}")
+        _log(f"[profile] plays contributing  : {sample_count}")
+        _log(f"[profile] by_action           : {dict(by_action)}")
         if unmatched:
-            print(f"[profile] plays w/ no feat_vec: {unmatched} (ignored)")
+            _log(f"[profile] plays w/ no feat_vec: {unmatched} (ignored)")
 
-        norm = np.linalg.norm(accum)
-        print(f"[profile] raw L2 norm         : {norm:.4f}")
+        norm = float(np.linalg.norm(accum))
+        _log(f"[profile] raw L2 norm         : {norm:.4f}")
         if norm < 1e-8:
-            print("[profile] WARN: profile near-zero; storing unnormalized zeros")
+            _log("[profile] WARN: profile near-zero; storing unnormalized zeros")
             final = np.zeros(FEAT_DIM, dtype=np.float32)
         else:
             final = (accum / norm).astype(np.float32)
@@ -144,23 +148,50 @@ def main() -> None:
                 "(id, vec, tag_weights, sample_count, updated_at) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (
-                    args.profile_id,
+                    profile_id,
                     final.tobytes(),
                     json.dumps(tag_weights, ensure_ascii=False),
                     sample_count,
                     now_ms,
                 ),
             )
-        print(f"[profile] wrote profile id={args.profile_id}")
-        print(f"[profile] lang weights (top 5):")
-        for k, v in list(tag_weights["lang"].items())[:5]:
-            print(f"    {k:<14}: {v:+.4f}")
-        print(f"[profile] era  weights (top 5):")
-        for k, v in list(tag_weights["era"].items())[:5]:
-            print(f"    {k:<14}: {v:+.4f}")
+        _log(f"[profile] wrote profile id={profile_id}")
+        if verbose:
+            _log("[profile] lang weights (top 5):")
+            for k, v in list(tag_weights["lang"].items())[:5]:
+                _log(f"    {k:<14}: {v:+.4f}")
+            _log("[profile] era  weights (top 5):")
+            for k, v in list(tag_weights["era"].items())[:5]:
+                _log(f"    {k:<14}: {v:+.4f}")
+
+        return {
+            "sample_count": sample_count,
+            "by_action": dict(by_action),
+            "unmatched": unmatched,
+            "raw_norm": norm,
+            "updated_at": now_ms,
+            "tag_weights": tag_weights,
+        }
     finally:
         tcon.close()
         scon.close()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
+    ap.add_argument("--state-db", default="E:/Claudio/data/state.db")
+    ap.add_argument("--profile-id", type=int, default=0)
+    ap.add_argument("--now-ms", type=int, default=None,
+                    help="override current epoch ms (for reproducible runs)")
+    args = ap.parse_args()
+    build_profile(
+        taste_db=args.taste_db,
+        state_db=args.state_db,
+        profile_id=args.profile_id,
+        now_ms=args.now_ms,
+        verbose=True,
+    )
 
 
 if __name__ == "__main__":

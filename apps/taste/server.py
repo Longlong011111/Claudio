@@ -28,9 +28,14 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlparse
 
 import numpy as np
+
+# Enable `from build_profile import build_profile` for /rebuild.
+sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+from build_profile import build_profile as _build_profile  # noqa: E402
 
 
 DEFAULT_TASTE_DB = os.environ.get("CLAUDIO_TASTE_DB", "E:/Claudio/data/taste.db")
@@ -41,6 +46,10 @@ DEFAULT_PROFILE_ID = int(os.environ.get("CLAUDIO_PROFILE_ID", "0"))
 
 RECENCY_WINDOW_MS = 72 * 3600 * 1000  # last 3 days
 RECENCY_DISCOUNT = 0.7                 # soft mute, don't hard-ban
+# Score assigned to tracks not in taste.db (new songs Claude recommends). Giving
+# them a neutral mid-range value lets fresh finds slot between "great fit" and
+# "poor fit" known tracks rather than being banished to the tail.
+UNKNOWN_EXPLORATION_SCORE = float(os.environ.get("CLAUDIO_UNKNOWN_SCORE", "0.5"))
 
 
 _lock = threading.RLock()
@@ -143,10 +152,10 @@ def rank(candidates: list[str], now_ms: int) -> list[dict]:
         if vec is None:
             out.append({
                 "song_id": str(sid),
-                "score":   0.0,
+                "score":   UNKNOWN_EXPLORATION_SCORE,
                 "cosine":  None,
                 "recent":  False,
-                "reason":  "no feat_vec (track not in taste.db)",
+                "reason":  "unknown (exploration)",
             })
             continue
         cos = float(np.dot(profile, vec))
@@ -205,6 +214,29 @@ class Handler(BaseHTTPRequestHandler):
             ok, msg = load_state()
             self._send(200 if ok else 500,
                        {"status": "ok" if ok else "error", "message": msg})
+            return
+
+        if path == "/rebuild":
+            now_ms = int(body.get("now_ms") or time.time() * 1000)
+            try:
+                stats = _build_profile(
+                    taste_db=_state["taste_db"],
+                    state_db=_state["state_db"],
+                    profile_id=_state["profile_id"],
+                    now_ms=now_ms,
+                    verbose=False,
+                )
+            except Exception as e:
+                self._send(500, {"status": "error", "message": f"rebuild failed: {e}"})
+                return
+            ok, msg = load_state()
+            self._send(200, {
+                "status":       "ok" if ok else "warn",
+                "reload":       msg,
+                "sample_count": stats["sample_count"],
+                "raw_norm":     round(stats["raw_norm"], 4),
+                "updated_at":   stats["updated_at"],
+            })
             return
 
         if path == "/rank":
