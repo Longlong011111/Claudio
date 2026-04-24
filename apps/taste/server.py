@@ -1,0 +1,233 @@
+"""Phase F: localhost ranking service.
+
+Loads profile.vec + every track's feat_vec into memory at startup, then serves:
+
+  GET  /health                     liveness + sample_count + loaded_at
+  POST /rank   {candidates: [id]}  cosine-ranked list, recency-discounted
+  POST /reload                     reread taste.db (call after build_profile.py)
+
+Design choices:
+  * stdlib only (no fastapi/flask) so this runs on the same venv as the
+    taste/ scripts; no extra pip install.
+  * ThreadingHTTPServer — every request hits a short-lived handler; numpy
+    ops release the GIL so two concurrent /rank calls are fine.
+  * Score = cosine(profile, feat_vec) * (RECENCY_DISCOUNT if played in the
+    last RECENCY_WINDOW_MS else 1.0). No artist-dedup filter — user wants
+    to see streaks from the same artist if signal is strong.
+  * Candidate pool is whatever the caller passes in (Phase G spec).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import sqlite3
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+import numpy as np
+
+
+DEFAULT_TASTE_DB = os.environ.get("CLAUDIO_TASTE_DB", "E:/Claudio/data/taste.db")
+DEFAULT_STATE_DB = os.environ.get("CLAUDIO_STATE_DB", "E:/Claudio/data/state.db")
+DEFAULT_HOST = os.environ.get("CLAUDIO_RANK_HOST", "127.0.0.1")
+DEFAULT_PORT = int(os.environ.get("CLAUDIO_RANK_PORT", "5179"))
+DEFAULT_PROFILE_ID = int(os.environ.get("CLAUDIO_PROFILE_ID", "0"))
+
+RECENCY_WINDOW_MS = 72 * 3600 * 1000  # last 3 days
+RECENCY_DISCOUNT = 0.7                 # soft mute, don't hard-ban
+
+
+_lock = threading.RLock()
+_state: dict = {
+    "profile":       None,   # np.ndarray shape (1042,), L2-normalized
+    "feat_by_sid":   {},     # song_id(str) -> np.ndarray (1042,)
+    "sample_count":  0,
+    "profile_ts":    0,
+    "loaded_at":     0,
+    "taste_db":      DEFAULT_TASTE_DB,
+    "state_db":      DEFAULT_STATE_DB,
+    "profile_id":    DEFAULT_PROFILE_ID,
+}
+
+
+def load_state() -> tuple[bool, str]:
+    con = sqlite3.connect(_state["taste_db"])
+    try:
+        row = con.execute(
+            "SELECT vec, sample_count, updated_at FROM profile WHERE id = ?",
+            (_state["profile_id"],),
+        ).fetchone()
+        if not row:
+            return False, f"profile id={_state['profile_id']} not found; run build_profile.py"
+        vec_blob, sample_count, updated_at = row
+        profile = np.frombuffer(vec_blob, dtype=np.float32)
+        feat_by_sid: dict[str, np.ndarray] = {}
+        for sid, blob in con.execute(
+            "SELECT song_id, feat_vec FROM tracks WHERE feat_vec IS NOT NULL"
+        ):
+            feat_by_sid[str(sid)] = np.frombuffer(blob, dtype=np.float32)
+    finally:
+        con.close()
+
+    with _lock:
+        _state["profile"] = profile
+        _state["feat_by_sid"] = feat_by_sid
+        _state["sample_count"] = sample_count
+        _state["profile_ts"] = updated_at
+        _state["loaded_at"] = int(time.time() * 1000)
+    return True, f"loaded profile + {len(feat_by_sid)} tracks"
+
+
+def recent_play_set(candidates: list[str], now_ms: int) -> set[str]:
+    if not candidates:
+        return set()
+    since = now_ms - RECENCY_WINDOW_MS
+    qmarks = ",".join("?" * len(candidates))
+    con = sqlite3.connect(_state["state_db"])
+    try:
+        rows = con.execute(
+            f"SELECT DISTINCT song_id FROM plays "
+            f"WHERE ts >= ? AND song_id IN ({qmarks})",
+            [since, *candidates],
+        ).fetchall()
+    finally:
+        con.close()
+    return {str(r[0]) for r in rows}
+
+
+def rank(candidates: list[str], now_ms: int) -> list[dict]:
+    with _lock:
+        profile = _state["profile"]
+        feat_by_sid = _state["feat_by_sid"]
+
+    if profile is None:
+        return []
+
+    recent = recent_play_set(candidates, now_ms)
+    out: list[dict] = []
+    for sid in candidates:
+        vec = feat_by_sid.get(str(sid))
+        if vec is None:
+            out.append({
+                "song_id": str(sid),
+                "score":   0.0,
+                "cosine":  None,
+                "recent":  False,
+                "reason":  "no feat_vec (track not in taste.db)",
+            })
+            continue
+        cos = float(np.dot(profile, vec))
+        is_recent = str(sid) in recent
+        score = cos * (RECENCY_DISCOUNT if is_recent else 1.0)
+        out.append({
+            "song_id": str(sid),
+            "score":   round(score, 6),
+            "cosine":  round(cos, 6),
+            "recent":  is_recent,
+        })
+    out.sort(key=lambda r: r["score"], reverse=True)
+    return out
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        sys.stderr.write(f"[rank] {self.address_string()} {fmt % args}\n")
+
+    def _send(self, status: int, body: dict):
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path == "/health":
+            with _lock:
+                self._send(200, {
+                    "status":             "ok",
+                    "profile_loaded":     _state["profile"] is not None,
+                    "sample_count":       _state["sample_count"],
+                    "tracks_loaded":      len(_state["feat_by_sid"]),
+                    "profile_updated_at": _state["profile_ts"],
+                    "loaded_at":          _state["loaded_at"],
+                    "recency_window_ms":  RECENCY_WINDOW_MS,
+                    "recency_discount":   RECENCY_DISCOUNT,
+                })
+            return
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length else b""
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception as e:
+            self._send(400, {"error": f"bad json: {e}"})
+            return
+
+        if path == "/reload":
+            ok, msg = load_state()
+            self._send(200 if ok else 500,
+                       {"status": "ok" if ok else "error", "message": msg})
+            return
+
+        if path == "/rank":
+            cands = body.get("candidates") or []
+            if not isinstance(cands, list):
+                self._send(400, {"error": "candidates must be a list"})
+                return
+            now_ms = int(body.get("now_ms") or time.time() * 1000)
+            ranked = rank([str(s) for s in cands], now_ms)
+            self._send(200, {"ranked": ranked, "now_ms": now_ms})
+            return
+
+        self._send(404, {"error": "not found"})
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--taste-db",   default=DEFAULT_TASTE_DB)
+    ap.add_argument("--state-db",   default=DEFAULT_STATE_DB)
+    ap.add_argument("--host",       default=DEFAULT_HOST)
+    ap.add_argument("--port",       type=int, default=DEFAULT_PORT)
+    ap.add_argument("--profile-id", type=int, default=DEFAULT_PROFILE_ID)
+    args = ap.parse_args()
+
+    _state["taste_db"]   = args.taste_db
+    _state["state_db"]   = args.state_db
+    _state["profile_id"] = args.profile_id
+
+    ok, msg = load_state()
+    print(f"[rank] {msg}", file=sys.stderr)
+    if not ok:
+        return 1
+
+    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(f"[rank] listening on http://{args.host}:{args.port}", file=sys.stderr)
+
+    def _shutdown(_sig, _frm):
+        print("[rank] shutting down", file=sys.stderr)
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGINT, _shutdown)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _shutdown)
+
+    try:
+        srv.serve_forever()
+    finally:
+        srv.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

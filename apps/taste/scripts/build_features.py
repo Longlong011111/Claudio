@@ -130,9 +130,17 @@ def main() -> None:
                         )
                     vec[LANG_DIM + ERA_DIM:] = lyric_arr
 
+                # L2-normalize so cosine(profile, feat_vec) is bounded in [-1, 1].
+                # Instrumental / no-lyric tracks (where the lyric slice is zeros)
+                # naturally get more weight in the lang/era slice after normalization —
+                # that's the only signal they have.
+                n = np.linalg.norm(vec)
+                if n > 0:
+                    vec = vec / n
+
                 con.execute(
                     "UPDATE tracks SET feat_vec = ? WHERE song_id = ?",
-                    (vec.tobytes(), r["song_id"]),
+                    (vec.astype(np.float32).tobytes(), r["song_id"]),
                 )
                 stats["updated"] += 1
     finally:
