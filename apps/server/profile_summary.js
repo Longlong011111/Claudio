@@ -2,6 +2,14 @@ const FEAT_DIM = 1042;
 const DEFAULT_TOP_FAVORITES = 8;
 const DEFAULT_TOP_TAGS = 3;
 
+function bufToF32(buf) {
+  // better-sqlite3 BLOBs come back as pooled Buffers with arbitrary byteOffset;
+  // `new Float32Array(buf.buffer, off, len)` throws RangeError when off % 4 !== 0.
+  // Copy the slice into a fresh ArrayBuffer to guarantee alignment.
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  return new Float32Array(ab);
+}
+
 /**
  * Read the taste profile and compute a small JSON-friendly summary suitable
  * for injection into Claude's prompt. Returns null when no profile row exists
@@ -24,10 +32,9 @@ export function loadProfileSummary(db, opts = {}) {
     'SELECT vec, tag_weights, sample_count, updated_at FROM profile WHERE id = 0'
   ).get();
   if (!row) return null;
+  if (row.vec.byteLength !== FEAT_DIM * 4) return null;  // schema mismatch
 
-  const profile = new Float32Array(
-    row.vec.buffer, row.vec.byteOffset, row.vec.byteLength / 4,
-  );
+  const profile = bufToF32(row.vec);
 
   let tagWeights = { lang: {}, era: {} };
   try { tagWeights = { lang: {}, era: {}, ...JSON.parse(row.tag_weights) }; } catch {}
@@ -48,18 +55,19 @@ export function loadProfileSummary(db, opts = {}) {
     'SELECT song_id, name, artist, feat_vec FROM tracks WHERE feat_vec IS NOT NULL'
   ).all();
 
-  const scored = tracks.map((t) => {
-    const vec = new Float32Array(t.feat_vec.buffer, t.feat_vec.byteOffset, t.feat_vec.byteLength / 4);
+  const scored = [];
+  for (const t of tracks) {
+    if (t.feat_vec.byteLength !== FEAT_DIM * 4) continue;  // dim mismatch → skip
+    const vec = bufToF32(t.feat_vec);
     let dot = 0;
-    const n = Math.min(vec.length, profile.length, FEAT_DIM);
-    for (let i = 0; i < n; i++) dot += profile[i] * vec[i];
-    return {
+    for (let i = 0; i < FEAT_DIM; i++) dot += profile[i] * vec[i];
+    scored.push({
       song_id: String(t.song_id),
       name:    t.name ?? null,
       artist:  t.artist ?? null,
       cosine:  dot,
-    };
-  });
+    });
+  }
 
   scored.sort((a, b) => b.cosine - a.cosine);
   const top_favorites = scored.slice(0, topFavorites)

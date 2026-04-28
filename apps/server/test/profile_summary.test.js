@@ -95,4 +95,18 @@ describe('loadProfileSummary', () => {
     const out = loadProfileSummary(db, { topFavorites: 5 });
     expect(out.top_favorites).toHaveLength(5);
   });
+
+  it('skips tracks whose feat_vec has the wrong byte length', () => {
+    db.prepare('INSERT INTO profile VALUES (?, ?, ?, ?, ?)').run(
+      0, makeVec(1), JSON.stringify({ lang: {}, era: {} }), 1, 0,
+    );
+    // valid track
+    db.prepare('INSERT INTO tracks VALUES (?,?,?,?,?,?)').run('s1', 'Good', 'A', 'en', 2020, makeVec(1));
+    // wrong dim — half-sized BLOB
+    const half = Buffer.alloc(2 * 1042);  // 2 bytes per float, not 4
+    db.prepare('INSERT INTO tracks VALUES (?,?,?,?,?,?)').run('s2', 'Bad', 'A', 'en', 2020, half);
+
+    const out = loadProfileSummary(db);
+    expect(out.top_favorites.map((f) => f.song_id)).toEqual(['s1']);
+  });
 });
