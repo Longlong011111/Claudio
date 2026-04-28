@@ -28,7 +28,7 @@ import numpy as np
 
 
 EVENT_WEIGHTS = {
-    "heart":  1.5,
+    "heart":  2.5,
     "finish": 1.0,
     "start":  0.1,
     "skip":  -1.0,
