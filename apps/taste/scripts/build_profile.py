@@ -12,7 +12,7 @@ Formula:
   profile_raw = sum over plays of: event_weight * time_decay * feat_vec(song)
   profile     = profile_raw / ||profile_raw||_2   (skip normalization if ~0)
 
-event_weight:  heart=1.5, finish=1.0, start=0.1, skip=-1.0, else=0
+event_weight:  heart=2.5, finish=1.0, start=0.1, skip=-1.0, else=0
 time_decay  :  0.5 ** (age_days / 30)   (30-day half-life)
 """
 
