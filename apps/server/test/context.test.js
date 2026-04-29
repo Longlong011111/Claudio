@@ -71,3 +71,30 @@ describe('context.build profile injection', () => {
     expect(p).toContain('0.91');
   });
 });
+
+describe('context.build inspiration pool', () => {
+  const pool = [
+    { song_id: '12345', name: 'Mercy',    artist: 'Kanye West, Big Sean' },
+    { song_id: '67890', name: 'Father Stretch My Hands Pt. 1', artist: 'Kanye West' },
+  ];
+
+  it('omits inspiration pool on user-chat path', () => {
+    const p = build({ userMsg: 'hi', autoplay: false, inspirationPool: pool });
+    expect(p).not.toMatch(/# Inspiration Pool/);
+  });
+
+  it('renders inspiration pool on autoplay path with pool', () => {
+    const p = build({ userMsg: '', autoplay: true, inspirationPool: pool });
+    expect(p).toMatch(/# Inspiration Pool/);
+    expect(p).toContain('song_id=12345');
+    expect(p).toContain('Mercy - Kanye West, Big Sean');
+    expect(p).toContain('Father Stretch My Hands Pt. 1');
+  });
+
+  it('omits section when autoplay is true but pool is null/empty', () => {
+    expect(build({ userMsg: '', autoplay: true, inspirationPool: null }))
+      .not.toMatch(/# Inspiration Pool/);
+    expect(build({ userMsg: '', autoplay: true, inspirationPool: [] }))
+      .not.toMatch(/# Inspiration Pool/);
+  });
+});

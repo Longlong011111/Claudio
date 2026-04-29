@@ -30,6 +30,7 @@ export function build({
   now              = new Date(),
   autoplay         = false,
   profileSummary   = null,
+  inspirationPool  = null,
 }) {
   const persona = loadPersona();
   const env = [
@@ -44,6 +45,10 @@ export function build({
   const playText = playLines.length ? playLines.join('\n') : '(none)';
 
   const profileBlock = profileSummary ? renderProfile(profileSummary, now) : null;
+
+  const poolBlock = (autoplay && Array.isArray(inspirationPool) && inspirationPool.length)
+    ? renderPool(inspirationPool)
+    : null;
 
   const userSection = autoplay
     ? [
@@ -71,9 +76,26 @@ export function build({
     '# Recent Plays', playText, '',
   ];
   if (profileBlock) sections.push(profileBlock, '');
+  if (poolBlock)    sections.push(poolBlock, '');
   sections.push(userSection, '');
   sections.push('# Output Format', OUTPUT_SCHEMA);
   return sections.join('\n');
+}
+
+function renderPool(pool) {
+  const lines = [
+    '# Inspiration Pool',
+    'The following tracks are similar to what you have been playing.',
+    'You may queue any of them, mix them with new picks, or ignore them',
+    'entirely. The pool is just for inspiration.',
+    '',
+  ];
+  for (const t of pool) {
+    const name = t.name ?? '(unknown)';
+    const artist = t.artist ? ` - ${t.artist}` : '';
+    lines.push(`  - song_id=${t.song_id}  ${name}${artist}`);
+  }
+  return lines.join('\n');
 }
 
 function renderProfile(s, now) {
