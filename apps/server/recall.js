@@ -1,3 +1,5 @@
+import { simiSong } from './ncm_api.js';
+
 const DEFAULT_COUNT_LIMIT = 3;
 const DEFAULT_HEART_LIMIT = 3;
 
@@ -37,6 +39,69 @@ export function pickSeeds(stateDb, opts = {}) {
     if (seen.has(sid)) continue;
     seen.add(sid);
     out.push(sid);
+  }
+  return out;
+}
+
+// ── recallSimilar ────────────────────────────────────────────────────────────
+
+const DEFAULT_PER_SEED   = 10;
+const DEFAULT_POOL_LIMIT = 20;
+
+function artistOf(song) {
+  const list = song?.ar ?? song?.artists ?? [];
+  return list.map((a) => a?.name).filter(Boolean).join(', ');
+}
+
+function coverOf(song) {
+  return song?.al?.picUrl ?? song?.album?.picUrl ?? null;
+}
+
+/**
+ * Pull NCM `simi_song` neighbors for each seed in parallel, dedupe by song_id,
+ * exclude any id in `recentExcludeSet`, and truncate to `poolLimit` entries.
+ * Each entry is annotated with `pool_idx` (its position in the truncated list)
+ * so the rank server can give unknown candidates a deterministic micro-ordering.
+ *
+ * @param {string[]} seeds
+ * @param {{
+ *   perSeed?:           number,
+ *   poolLimit?:         number,
+ *   recentExcludeSet?:  Set<string>,
+ * }} [opts]
+ * @returns {Promise<Array<{
+ *   song_id: string,
+ *   name: string|null,
+ *   artist: string,
+ *   cover: string|null,
+ *   pool_idx: number,
+ * }>>}
+ */
+export async function recallSimilar(seeds, opts = {}) {
+  if (!Array.isArray(seeds) || seeds.length === 0) return [];
+  const perSeed   = opts.perSeed   ?? DEFAULT_PER_SEED;
+  const poolLimit = opts.poolLimit ?? DEFAULT_POOL_LIMIT;
+  const exclude   = opts.recentExcludeSet ?? new Set();
+
+  const settled = await Promise.allSettled(seeds.map((s) => simiSong(s, perSeed)));
+
+  const seen = new Set();
+  const out = [];
+  for (const r of settled) {
+    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
+    for (const song of r.value) {
+      const sid = String(song?.id ?? '');
+      if (!sid || seen.has(sid) || exclude.has(sid)) continue;
+      seen.add(sid);
+      out.push({
+        song_id: sid,
+        name:    song?.name ?? null,
+        artist:  artistOf(song),
+        cover:   coverOf(song),
+        pool_idx: out.length,
+      });
+      if (out.length >= poolLimit) return out;
+    }
   }
   return out;
 }

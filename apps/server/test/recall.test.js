@@ -1,6 +1,13 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { pickSeeds } from '../recall.js';
+
+vi.mock('../ncm_api.js', () => ({
+  simiSong: vi.fn(),
+}));
+
+const { recallSimilar } = await import('../recall.js');
+const ncm = await import('../ncm_api.js');
 
 function setupDb() {
   const db = new Database(':memory:');
@@ -76,5 +83,68 @@ describe('pickSeeds', () => {
     // when only one slot is available.
     const out = pickSeeds(db, { countLimit: 1, heartLimit: 0 });
     expect(out).toEqual(['OLD']);
+  });
+});
+
+describe('recallSimilar', () => {
+  beforeEach(() => { ncm.simiSong.mockReset(); });
+
+  it('returns [] when seeds is empty', async () => {
+    const out = await recallSimilar([]);
+    expect(out).toEqual([]);
+    expect(ncm.simiSong).not.toHaveBeenCalled();
+  });
+
+  it('flattens results from multiple seeds and dedups by song_id', async () => {
+    ncm.simiSong
+      .mockResolvedValueOnce([
+        { id: 1, name: 'X', ar: [{ name: 'A1' }], al: { picUrl: 'p1' } },
+        { id: 2, name: 'Y', ar: [{ name: 'A2' }] },
+      ])
+      .mockResolvedValueOnce([
+        { id: 2, name: 'Y', ar: [{ name: 'A2' }] },  // dup
+        { id: 3, name: 'Z', ar: [{ name: 'A3' }] },
+      ]);
+    const out = await recallSimilar(['s1', 's2'], { perSeed: 5, poolLimit: 10 });
+    expect(out.map((s) => s.song_id)).toEqual(['1', '2', '3']);
+    expect(out[0]).toMatchObject({
+      song_id: '1', name: 'X', artist: 'A1', cover: 'p1', pool_idx: 0,
+    });
+    expect(out[2].pool_idx).toBe(2);
+  });
+
+  it('excludes ids in recentExcludeSet', async () => {
+    ncm.simiSong.mockResolvedValueOnce([
+      { id: 1, name: 'X' }, { id: 2, name: 'Y' }, { id: 3, name: 'Z' },
+    ]);
+    const out = await recallSimilar(['s1'], {
+      recentExcludeSet: new Set(['2']),
+      poolLimit: 10,
+    });
+    expect(out.map((s) => s.song_id)).toEqual(['1', '3']);
+  });
+
+  it('truncates to poolLimit', async () => {
+    ncm.simiSong.mockResolvedValueOnce(
+      Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: `T${i}` }))
+    );
+    const out = await recallSimilar(['s1'], { perSeed: 50, poolLimit: 20 });
+    expect(out).toHaveLength(20);
+    expect(out[0].pool_idx).toBe(0);
+    expect(out[19].pool_idx).toBe(19);
+  });
+
+  it('survives one seed failing — others still contribute', async () => {
+    ncm.simiSong
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce([{ id: 1, name: 'A' }]);
+    const out = await recallSimilar(['s1', 's2']);
+    expect(out.map((s) => s.song_id)).toEqual(['1']);
+  });
+
+  it('returns [] when all seeds fail', async () => {
+    ncm.simiSong.mockRejectedValue(new Error('nope'));
+    const out = await recallSimilar(['s1', 's2']);
+    expect(out).toEqual([]);
   });
 });
