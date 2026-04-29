@@ -14,6 +14,8 @@ export function pickSeeds(stateDb, opts = {}) {
   const countLimit = opts.countLimit ?? DEFAULT_COUNT_LIMIT;
   const heartLimit = opts.heartLimit ?? DEFAULT_HEART_LIMIT;
 
+  // Tiebreak: oldest first-play wins — "long-loved" tracks rank above
+  // recently-rediscovered ones at equal count.
   const byCount = stateDb.prepare(
     `SELECT song_id FROM plays
      WHERE action IN ('finish', 'heart')

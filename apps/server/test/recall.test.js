@@ -66,4 +66,15 @@ describe('pickSeeds', () => {
     const out = pickSeeds(db);
     expect(new Set(out)).toEqual(new Set(['X', 'Y']));
   });
+
+  it('breaks count ties in favor of the oldest first-play (min(ts) ASC)', () => {
+    insertPlay(db, 'finish', 'OLD', 100);
+    insertPlay(db, 'finish', 'OLD', 110);
+    insertPlay(db, 'finish', 'NEW', 900);
+    insertPlay(db, 'finish', 'NEW', 910);
+    // Both have count=2. OLD's min(ts)=100 < NEW's min(ts)=900, so OLD wins
+    // when only one slot is available.
+    const out = pickSeeds(db, { countLimit: 1, heartLimit: 0 });
+    expect(out).toEqual(['OLD']);
+  });
 });
