@@ -131,13 +131,12 @@ def recent_play_set(candidates: list[str], now_ms: int) -> set[str]:
     return {str(r[0]) for r in rows}
 
 
-def rank(candidates: list[str], now_ms: int) -> list[dict]:
+def rank(candidates: list[str], now_ms: int,
+         pool_order: dict[str, int] | None = None) -> list[dict]:
     with _lock:
         profile = _state["profile"]
         feat_by_sid = _state["feat_by_sid"]
 
-    # No profile yet: pass through in input order so chat_route's applyRank
-    # preserves Claude's queue.
     if profile is None:
         return [
             {"song_id": str(sid), "score": 0.0, "cosine": None,
@@ -147,22 +146,28 @@ def rank(candidates: list[str], now_ms: int) -> list[dict]:
 
     recent = recent_play_set(candidates, now_ms)
     out: list[dict] = []
-    for sid in candidates:
-        vec = feat_by_sid.get(str(sid))
+    for arr_idx, sid in enumerate(candidates):
+        sid_s = str(sid)
+        vec = feat_by_sid.get(sid_s)
         if vec is None:
+            if pool_order is not None and sid_s in pool_order:
+                idx = pool_order[sid_s]
+            else:
+                idx = arr_idx
+            score = UNKNOWN_EXPLORATION_SCORE - 0.001 * idx
             out.append({
-                "song_id": str(sid),
-                "score":   UNKNOWN_EXPLORATION_SCORE,
+                "song_id": sid_s,
+                "score":   round(score, 6),
                 "cosine":  None,
                 "recent":  False,
                 "reason":  "unknown (exploration)",
             })
             continue
         cos = float(np.dot(profile, vec))
-        is_recent = str(sid) in recent
+        is_recent = sid_s in recent
         score = cos * (RECENCY_DISCOUNT if is_recent else 1.0)
         out.append({
-            "song_id": str(sid),
+            "song_id": sid_s,
             "score":   round(score, 6),
             "cosine":  round(cos, 6),
             "recent":  is_recent,
@@ -244,8 +249,16 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(cands, list):
                 self._send(400, {"error": "candidates must be a list"})
                 return
+            pool_order = body.get("pool_order")
+            if pool_order is not None and not isinstance(pool_order, dict):
+                self._send(400, {"error": "pool_order must be an object"})
+                return
             now_ms = int(body.get("now_ms") or time.time() * 1000)
-            ranked = rank([str(s) for s in cands], now_ms)
+            ranked = rank(
+                [str(s) for s in cands],
+                now_ms,
+                pool_order={str(k): int(v) for k, v in pool_order.items()} if pool_order else None,
+            )
             self._send(200, {"ranked": ranked, "now_ms": now_ms})
             return
 
