@@ -250,14 +250,20 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "candidates must be a list"})
                 return
             pool_order = body.get("pool_order")
-            if pool_order is not None and not isinstance(pool_order, dict):
-                self._send(400, {"error": "pool_order must be an object"})
-                return
+            if pool_order is not None:
+                if not isinstance(pool_order, dict):
+                    self._send(400, {"error": "pool_order must be an object"})
+                    return
+                try:
+                    pool_order = {str(k): int(v) for k, v in pool_order.items()}
+                except (TypeError, ValueError) as e:
+                    self._send(400, {"error": f"pool_order values must be ints: {e}"})
+                    return
             now_ms = int(body.get("now_ms") or time.time() * 1000)
             ranked = rank(
                 [str(s) for s in cands],
                 now_ms,
-                pool_order={str(k): int(v) for k, v in pool_order.items()} if pool_order else None,
+                pool_order=pool_order,
             )
             self._send(200, {"ranked": ranked, "now_ms": now_ms})
             return
