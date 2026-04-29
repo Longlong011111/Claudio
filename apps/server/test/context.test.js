@@ -41,3 +41,33 @@ describe('context.build', () => {
     expect(p).toContain('(none)');
   });
 });
+
+describe('context.build profile injection', () => {
+  it('omits profile section when profileSummary is null', () => {
+    const p = build({ userMsg: 'hi', profileSummary: null });
+    expect(p).not.toMatch(/Your Listener Profile/);
+  });
+
+  it('renders profile sample_count, top tags, and top favorites', () => {
+    const summary = {
+      sample_count: 187,
+      updated_at:   1700000000000,
+      tags_top: {
+        lang: [{ tag: 'en', weight: 12.4 }, { tag: 'zh', weight: 3.1 }],
+        era:  [{ tag: '2020-2022', weight: 8.7 }, { tag: '2010-2014', weight: 6.5 }],
+      },
+      top_favorites: [
+        { song_id: '1', name: 'Bound 2',    artist: 'Kanye West',    cosine: 0.91 },
+        { song_id: '2', name: 'SICKO MODE', artist: 'Travis Scott',  cosine: 0.87 },
+      ],
+    };
+    const p = build({ userMsg: 'hi', profileSummary: summary });
+    expect(p).toMatch(/# Your Listener Profile/);
+    expect(p).toContain('sample_count: 187');
+    expect(p).toContain('en');
+    expect(p).toContain('2020-2022');
+    expect(p).toContain('Bound 2');
+    expect(p).toContain('Kanye West');
+    expect(p).toContain('0.91');
+  });
+});
