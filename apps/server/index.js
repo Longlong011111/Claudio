@@ -46,7 +46,10 @@ export function startServer({
   try {
     tasteDb = new Database(tasteDbPath, { readonly: true, fileMustExist: true });
   } catch (err) {
-    console.warn(`[server] taste.db unavailable (${err.message}); profile injection disabled`);
+    console.warn(
+      `[server] taste.db unavailable (${err.message}); profile injection disabled. ` +
+      `To enable: python apps/taste/scripts/build_profile.py --taste-db data/taste.db --state-db data/state.db`
+    );
   }
 
   const app = createApp();
