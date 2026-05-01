@@ -36,6 +36,8 @@ export function registerChat(app, db, opts = {}) {
       return res.status(400).json({ error: 'missing_text' });
     }
 
+    // Don't stamp the conversation log for autoplay — it's a system trigger,
+    // not the user talking; logging it would pollute the LLM's history.
     if (!autoplay) insertConv.run(Date.now(), 'user', text, null);
 
     const history = loadHistory.all().reverse();
@@ -53,6 +55,9 @@ export function registerChat(app, db, opts = {}) {
     if (autoplay) {
       const seeds = pickSeeds(db);
       if (seeds.length) {
+        // Stricter than the queue dedupe below: a skip is excluded from the
+        // *inspiration* pool too (we don't want to nudge the LLM toward
+        // a song the user just skipped), even though re-search is still allowed.
         const recentExcludeSet = new Set(plays.map((p) => String(p.song_id)));
         try {
           const pool = await recallSimilar(seeds, { recentExcludeSet, poolLimit: 20 });
