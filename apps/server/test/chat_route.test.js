@@ -48,11 +48,11 @@ const taste = await import('../taste_rank.js');
 const profile = await import('../profile_summary.js');
 const recall  = await import('../recall.js');
 
-function buildApp() {
+function buildApp(opts = {}) {
   const db = new Database(':memory:');
   initDbOnHandle(db);
   const app = createApp();
-  registerChat(app, db);
+  registerChat(app, db, opts);
   return { app, db };
 }
 
@@ -198,7 +198,8 @@ describe('POST /api/chat', () => {
       top_favorites: [{ song_id: '1', name: 'Fav', artist: 'Star', cosine: 0.9 }],
     });
     brain.generate.mockResolvedValueOnce({ say: 'ok', play: [], reason: '', segue: '' });
-    const { app } = buildApp();
+    const tasteDb = new Database(':memory:');
+    const { app } = buildApp({ tasteDb });
     const r = await request(app).post('/api/chat').send({ text: 'hi' });
     expect(r.status).toBe(200);
     const promptArg = brain.generate.mock.calls[0][0];

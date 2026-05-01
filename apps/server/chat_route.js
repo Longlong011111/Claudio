@@ -41,10 +41,12 @@ export function registerChat(app, db, opts = {}) {
     const history = loadHistory.all().reverse();
     const plays   = loadPlays.all().reverse();
 
-    // Profile summary: both paths (tasteDb may be null; loadProfileSummary handles it).
+    // Profile summary: both paths.
     let profileSummary = null;
-    try { profileSummary = loadProfileSummary(tasteDb); }
-    catch (err) { console.warn('[chat] profile_summary failed:', err?.message); }
+    if (tasteDb) {
+      try { profileSummary = loadProfileSummary(tasteDb); }
+      catch (err) { console.warn('[chat] profile_summary failed:', err?.message); }
+    }
 
     // Recall pool: autoplay only.
     let inspirationPool = null;
