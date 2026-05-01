@@ -8,18 +8,23 @@ const REBUILD_TIMEOUT_MS = Number(process.env.CLAUDIO_RANK_REBUILD_TIMEOUT_MS ??
 
 /**
  * @param {string[]} songIds
+ * @param {{poolOrder?: Record<string, number>}} [opts]
  * @returns {Promise<Array<{song_id:string, score:number, cosine:number|null, recent:boolean}>|null>}
  */
-export async function rerank(songIds) {
+export async function rerank(songIds, opts = {}) {
   if (!Array.isArray(songIds) || songIds.length === 0) return null;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const body = { candidates: songIds };
+  if (opts.poolOrder && Object.keys(opts.poolOrder).length) {
+    body.pool_order = opts.poolOrder;
+  }
   try {
     const res = await fetch(`${RANK_URL}/rank`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ candidates: songIds }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`rank http ${res.status}`);
