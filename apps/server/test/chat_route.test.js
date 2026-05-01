@@ -10,6 +10,7 @@ vi.mock('../ncm_api.js', () => ({
   getCookie: vi.fn(() => ''),
   search: vi.fn(),
   songUrl: vi.fn(),
+  simiSong: vi.fn(),
 }));
 vi.mock('../tts.js', () => ({
   synth: vi.fn(async () => ({ path: '/tmp/fake.mp3', hash: 'deadbeef', cached: true })),
@@ -30,6 +31,13 @@ vi.mock('../taste_rank.js', () => ({
     return annotated.map(({ _i, ...rest }) => rest);
   }),
 }));
+vi.mock('../profile_summary.js', () => ({
+  loadProfileSummary: vi.fn(() => null),
+}));
+vi.mock('../recall.js', () => ({
+  pickSeeds: vi.fn(() => []),
+  recallSimilar: vi.fn(async () => []),
+}));
 
 const { createApp } = await import('../index.js');
 const { registerChat } = await import('../chat_route.js');
@@ -37,6 +45,8 @@ const brain = await import('../brain_adapter.js');
 const ncm = await import('../ncm_api.js');
 const tts = await import('../tts.js');
 const taste = await import('../taste_rank.js');
+const profile = await import('../profile_summary.js');
+const recall  = await import('../recall.js');
 
 function buildApp() {
   const db = new Database(':memory:');
@@ -179,5 +189,83 @@ describe('POST /api/chat', () => {
     expect(r.body.queue.map((q) => q.song_id)).toEqual(['103', '101', '102']);
     expect(r.body.queue[0].rank_score).toBe(0.9);
     expect(r.body.queue[1].rank_recent).toBe(true);
+  });
+
+  it('injects profile summary into the prompt on user-chat path', async () => {
+    profile.loadProfileSummary.mockReturnValueOnce({
+      sample_count: 100, updated_at: Date.now(),
+      tags_top: { lang: [{ tag: 'en', weight: 5 }], era: [] },
+      top_favorites: [{ song_id: '1', name: 'Fav', artist: 'Star', cosine: 0.9 }],
+    });
+    brain.generate.mockResolvedValueOnce({ say: 'ok', play: [], reason: '', segue: '' });
+    const { app } = buildApp();
+    const r = await request(app).post('/api/chat').send({ text: 'hi' });
+    expect(r.status).toBe(200);
+    const promptArg = brain.generate.mock.calls[0][0];
+    expect(promptArg).toContain('# Your Listener Profile');
+    expect(promptArg).toContain('Fav');
+    // user-chat path should NOT carry an inspiration pool
+    expect(promptArg).not.toMatch(/# Inspiration Pool/);
+    expect(recall.recallSimilar).not.toHaveBeenCalled();
+  });
+
+  it('autoplay calls pickSeeds + recallSimilar and injects pool + pool_order to rerank', async () => {
+    profile.loadProfileSummary.mockReturnValueOnce(null);
+    recall.pickSeeds.mockReturnValueOnce(['seed1', 'seed2']);
+    recall.recallSimilar.mockResolvedValueOnce([
+      { song_id: '111', name: 'P1', artist: 'A1', cover: null, pool_idx: 0 },
+      { song_id: '222', name: 'P2', artist: 'A2', cover: null, pool_idx: 1 },
+    ]);
+    brain.generate.mockResolvedValueOnce({
+      say: 'continuing', play: [{ query: 'p1' }, { query: 'p2' }],
+      reason: '', segue: '',
+    });
+    ncm.search
+      .mockResolvedValueOnce([{ id: 111, name: 'P1', ar: [{ name: 'A1' }] }])
+      .mockResolvedValueOnce([{ id: 222, name: 'P2', ar: [{ name: 'A2' }] }]);
+    ncm.songUrl
+      .mockResolvedValueOnce('https://m7/p1.mp3')
+      .mockResolvedValueOnce('https://m7/p2.mp3');
+
+    const { app } = buildApp();
+    const r = await request(app).post('/api/chat').send({ autoplay: true });
+    expect(r.status).toBe(200);
+    expect(recall.pickSeeds).toHaveBeenCalled();
+    expect(recall.recallSimilar).toHaveBeenCalledWith(
+      ['seed1', 'seed2'],
+      expect.objectContaining({
+        recentExcludeSet: expect.any(Set),
+        poolLimit: 20,
+      })
+    );
+    const promptArg = brain.generate.mock.calls[0][0];
+    expect(promptArg).toContain('# Inspiration Pool');
+    expect(promptArg).toContain('song_id=111');
+    expect(promptArg).toContain('P1 - A1');
+    // rerank should have received poolOrder
+    expect(taste.rerank).toHaveBeenCalledWith(
+      ['111', '222'],
+      expect.objectContaining({
+        poolOrder: { '111': 0, '222': 1 },
+      })
+    );
+  });
+
+  it('autoplay falls back gracefully when recall pool is empty', async () => {
+    recall.pickSeeds.mockReturnValueOnce([]);  // no seeds -> no recall
+    brain.generate.mockResolvedValueOnce({
+      say: 'rolling', play: [{ query: 'free pick' }],
+      reason: '', segue: '',
+    });
+    ncm.search.mockResolvedValueOnce([{ id: 555, name: 'F', ar: [{ name: 'X' }] }]);
+    ncm.songUrl.mockResolvedValueOnce('u');
+
+    const { app } = buildApp();
+    const r = await request(app).post('/api/chat').send({ autoplay: true });
+    expect(r.status).toBe(200);
+    expect(recall.recallSimilar).not.toHaveBeenCalled();
+    const promptArg = brain.generate.mock.calls[0][0];
+    expect(promptArg).not.toMatch(/# Inspiration Pool/);
+    expect(r.body.queue).toHaveLength(1);
   });
 });

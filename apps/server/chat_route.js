@@ -3,6 +3,8 @@ import { generate as brainGenerate } from './brain_adapter.js';
 import { search, songUrl } from './ncm_api.js';
 import { synth as synthTts } from './tts.js';
 import { rerank, applyRank } from './taste_rank.js';
+import { loadProfileSummary } from './profile_summary.js';
+import { pickSeeds, recallSimilar } from './recall.js';
 
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
@@ -11,9 +13,12 @@ function artistOf(song) {
 
 /**
  * @param {import('express').Express} app
- * @param {import('better-sqlite3').Database} db
+ * @param {import('better-sqlite3').Database} db          state.db handle
+ * @param {{tasteDb?: import('better-sqlite3').Database}} [opts]  taste.db handle for profile reads
  */
-export function registerChat(app, db) {
+export function registerChat(app, db, opts = {}) {
+  const tasteDb = opts.tasteDb || null;
+
   const insertConv = db.prepare(
     'INSERT INTO conversations (ts, role, text, provider) VALUES (?, ?, ?, ?)'
   );
@@ -31,17 +36,41 @@ export function registerChat(app, db) {
       return res.status(400).json({ error: 'missing_text' });
     }
 
-    // Don't stamp the conversation log for autoplay — it's a system trigger,
-    // not the user talking; logging it would pollute the LLM's history.
     if (!autoplay) insertConv.run(Date.now(), 'user', text, null);
 
     const history = loadHistory.all().reverse();
-    const plays = loadPlays.all().reverse();
-    const prompt = buildPrompt({ userMsg: text || '', history, plays, autoplay });
+    const plays   = loadPlays.all().reverse();
+
+    // Profile summary: both paths (tasteDb may be null; loadProfileSummary handles it).
+    let profileSummary = null;
+    try { profileSummary = loadProfileSummary(tasteDb); }
+    catch (err) { console.warn('[chat] profile_summary failed:', err?.message); }
+
+    // Recall pool: autoplay only.
+    let inspirationPool = null;
+    if (autoplay) {
+      const seeds = pickSeeds(db);
+      if (seeds.length) {
+        const recentExcludeSet = new Set(plays.map((p) => String(p.song_id)));
+        try {
+          const pool = await recallSimilar(seeds, { recentExcludeSet, poolLimit: 20 });
+          if (pool && pool.length >= 2) inspirationPool = pool;
+        } catch (err) {
+          console.warn('[chat] recall failed:', err?.message);
+        }
+      }
+    }
+
+    const prompt = buildPrompt({
+      userMsg: text || '',
+      history, plays, autoplay,
+      profileSummary,
+      inspirationPool,
+    });
 
     let brainOut;
     try {
-      brainOut = await brainGenerate(prompt, { timeoutMs: 60000 });
+      brainOut = await brainGenerate(prompt, { timeoutMs: 120000 });
     } catch (err) {
       console.error('[chat] brain_failed:', err?.stack || err);
       return res.status(500).json({ error: 'brain_failed', detail: String(err) });
@@ -49,12 +78,25 @@ export function registerChat(app, db) {
 
     insertConv.run(Date.now(), 'assistant', brainOut.say ?? '', 'claude_code');
 
+    // Hard-dedupe queue against last 20 plays for autoplay (existing safety net).
+    const recentSongIds = autoplay
+      ? new Set(plays
+          .filter((p) => p.action === 'finish' || p.action === 'start')
+          .map((p) => String(p.song_id)))
+      : null;
+
     const queue = [];
     for (const item of brainOut.play ?? []) {
       if (!item?.query) continue;
       const songs = await search(item.query).catch(() => []);
       if (!songs.length) continue;
-      const s = songs[0];
+      let s = null;
+      for (const candidate of songs) {
+        if (recentSongIds && recentSongIds.has(String(candidate.id))) continue;
+        s = candidate;
+        break;
+      }
+      if (!s) continue;
       const url = await songUrl(s.id).catch(() => null);
       if (!url) continue;
       queue.push({
@@ -67,11 +109,16 @@ export function registerChat(app, db) {
       });
     }
 
-    // 按 taste profile 重排（rank 服务挂了就原样返回）
-    const ranked = await rerank(queue.map((q) => q.song_id));
+    // Build pool_order map from inspirationPool so unknown candidates rank deterministically.
+    let poolOrder;
+    if (inspirationPool) {
+      poolOrder = {};
+      for (const p of inspirationPool) poolOrder[p.song_id] = p.pool_idx;
+    }
+
+    const ranked = await rerank(queue.map((q) => q.song_id), poolOrder ? { poolOrder } : {});
     const orderedQueue = applyRank(queue, ranked);
 
-    // 合成 DJ 人声（失败不阻塞链路）
     let dj_audio_url = null;
     const sayText = brainOut.say?.trim();
     if (sayText) {
