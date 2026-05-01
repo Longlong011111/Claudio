@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import Database from 'better-sqlite3';
 import { initDb } from './state.js';
 import { registerChat } from './chat_route.js';
 import { registerPlayEvent } from './play_event_route.js';
@@ -14,6 +15,7 @@ import { loadCookie } from './ncm_auth.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DB_PATH = path.resolve(__dirname, '../../data/state.db');
 const DEFAULT_TTS_CACHE_DIR = path.resolve(__dirname, '../../data/cache/tts');
+const DEFAULT_TASTE_DB_PATH = path.resolve(__dirname, '../../data/taste.db');
 
 export function createApp() {
   const app = express();
@@ -30,15 +32,28 @@ export function createApp() {
   return app;
 }
 
-export function startServer({ port = 8080, dbPath = DEFAULT_DB_PATH } = {}) {
+export function startServer({
+  port = 8080,
+  dbPath = DEFAULT_DB_PATH,
+  tasteDbPath = DEFAULT_TASTE_DB_PATH,
+} = {}) {
   const db = initDb(dbPath);
   setCookie(loadCookie()); // 上次扫过码的话直接恢复
+
+  // taste.db is opened read-only — the rank/build pipeline owns writes via apps/taste.
+  // Failure here just disables profile injection; chat keeps working.
+  let tasteDb = null;
+  try {
+    tasteDb = new Database(tasteDbPath, { readonly: true, fileMustExist: true });
+  } catch (err) {
+    console.warn(`[server] taste.db unavailable (${err.message}); profile injection disabled`);
+  }
 
   const app = createApp();
   // 把 TTS 缓存目录作为静态资源暴露；/tts/<hash>.mp3 直接被前端 <audio> 加载
   fs.mkdirSync(DEFAULT_TTS_CACHE_DIR, { recursive: true });
   app.use('/tts', express.static(DEFAULT_TTS_CACHE_DIR, { maxAge: '1d', fallthrough: false }));
-  registerChat(app, db);
+  registerChat(app, db, { tasteDb });
   registerPlayEvent(app, db);
   registerNcmRoutes(app);
 
@@ -48,7 +63,7 @@ export function startServer({ port = 8080, dbPath = DEFAULT_DB_PATH } = {}) {
   return new Promise((resolve) => {
     server.listen(port, () => {
       console.log(`[server] listening on :${port}  db=${dbPath}`);
-      resolve({ app, server, db, hub });
+      resolve({ app, server, db, tasteDb, hub });
     });
   });
 }
