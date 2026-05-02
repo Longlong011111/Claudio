@@ -147,4 +147,16 @@ describe('recallSimilar', () => {
     const out = await recallSimilar(['s1', 's2']);
     expect(out).toEqual([]);
   });
+
+  it('rejects a hung seed via timeout — others still contribute', async () => {
+    vi.useFakeTimers();
+    ncm.simiSong
+      .mockImplementationOnce(() => new Promise(() => {}))   // hang forever
+      .mockResolvedValueOnce([{ id: 1, name: 'A' }]);
+    const p = recallSimilar(['s1', 's2'], { timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(5001);
+    const out = await p;
+    expect(out.map((s) => s.song_id)).toEqual(['1']);
+    vi.useRealTimers();
+  });
 });

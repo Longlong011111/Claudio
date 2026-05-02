@@ -47,6 +47,7 @@ export function pickSeeds(stateDb, opts = {}) {
 
 const DEFAULT_PER_SEED   = 10;
 const DEFAULT_POOL_LIMIT = 20;
+const DEFAULT_TIMEOUT_MS = 5000;
 
 function artistOf(song) {
   const list = song?.ar ?? song?.artists ?? [];
@@ -68,6 +69,7 @@ function coverOf(song) {
  *   perSeed?:           number,
  *   poolLimit?:         number,
  *   recentExcludeSet?:  Set<string>,
+ *   timeoutMs?:         number,
  * }} [opts]
  * @returns {Promise<Array<{
  *   song_id: string,
@@ -82,8 +84,15 @@ export async function recallSimilar(seeds, opts = {}) {
   const perSeed   = opts.perSeed   ?? DEFAULT_PER_SEED;
   const poolLimit = opts.poolLimit ?? DEFAULT_POOL_LIMIT;
   const exclude   = opts.recentExcludeSet ?? new Set();
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  const settled = await Promise.allSettled(seeds.map((s) => simiSong(s, perSeed)));
+  const settled = await Promise.allSettled(
+    seeds.map((s) => Promise.race([
+      simiSong(s, perSeed),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('simi_song timeout')), timeoutMs)),
+    ]))
+  );
 
   const seen = new Set();
   const out = [];
