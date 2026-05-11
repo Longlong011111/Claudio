@@ -271,7 +271,10 @@ def rank(candidates: list[str], now_ms: int,
         feat_by_sid = _state["feat_by_sid"]
         audio_meta_by_sid = _state["audio_meta_by_sid"]
 
-    if mode == "dj" and prev_song_id and audio_meta_by_sid.get(prev_song_id):
+    if (mode == "dj"
+        and prev_song_id
+        and profile is not None
+        and audio_meta_by_sid.get(prev_song_id) is not None):
         prev_meta = audio_meta_by_sid[prev_song_id]
         scored = _dj_score_candidates(
             candidates, prev_meta, audio_meta_by_sid, feat_by_sid, profile,
