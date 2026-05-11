@@ -31,7 +31,10 @@ export function build({
   autoplay         = false,
   profileSummary   = null,
   inspirationPool  = null,
+  mode             = 'listen',
+  djTalkEvery      = 4,
 }) {
+  const effectiveDjTalkEvery = (Number.isInteger(djTalkEvery) && djTalkEvery >= 1) ? djTalkEvery : 4;
   const persona = loadPersona();
   const env = [
     `Current time: ${now.toISOString()}`,
@@ -49,6 +52,8 @@ export function build({
   const poolBlock = (autoplay && Array.isArray(inspirationPool) && inspirationPool.length)
     ? renderPool(inspirationPool)
     : null;
+
+  const djBlock = mode === 'dj' ? renderDjDirectives(effectiveDjTalkEvery) : null;
 
   const userSection = autoplay
     ? [
@@ -77,9 +82,25 @@ export function build({
   ];
   if (profileBlock) sections.push(profileBlock, '');
   if (poolBlock)    sections.push(poolBlock, '');
+  if (djBlock)      sections.push(djBlock, '');
   sections.push(userSection, '');
   sections.push('# Output Format', OUTPUT_SCHEMA);
   return sections.join('\n');
+}
+
+function renderDjDirectives(djTalkEvery) {
+  return [
+    '# DJ Mode Directives',
+    'You are mixing tracks live in DJ mode. Behavior:',
+    '- The next track has been chosen for BPM/key/energy continuity.',
+    '- Mention transitions briefly when natural ("BPM steady at 122", "shifting',
+    '  up half a key", "coming out of that drop") — but don\'t force it; not',
+    '  every transition needs commentary.',
+    `- Speak less often: 1 say block per ${djTalkEvery} tracks, not every track.`,
+    '  When you don\'t speak, return `say: ""`. The player will skip TTS and',
+    '  not add a chat bubble — the audio crossfade speaks for itself.',
+    '- When you do speak, keep it 1-2 sentences max. DJs talk less than radio hosts.',
+  ].join('\n');
 }
 
 function renderPool(pool) {

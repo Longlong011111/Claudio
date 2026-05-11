@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import Charmander from './Charmander.jsx';
 
-export default function Chat({ onResponse }) {
+const Chat = forwardRef(function Chat({ onResponse }, ref) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -13,18 +13,19 @@ export default function Chat({ onResponse }) {
     function connect() {
       const ws = new WebSocket(window.claudio.wsUrl);
       wsRef.current = ws;
-      ws.onopen = () => pushSystem('[ws connected]');
+      // ws 状态只打 console，不塞进用户可见消息流（避免噪音挤压对话）。
+      ws.onopen  = () => console.log('[ws] connected');
       ws.onclose = () => {
-        pushSystem('[ws disconnected, retrying in 3s]');
+        console.log('[ws] disconnected, retrying in 3s');
         reconnectTimer.current = setTimeout(connect, 3000);
       };
       ws.onerror = () => { /* swallow, onclose will follow */ };
       ws.onmessage = (e) => {
         try {
           const m = JSON.parse(e.data);
-          pushSystem(`[ws] ${m.type ?? 'msg'}`);
+          console.log('[ws]', m.type ?? 'msg', m);
         } catch {
-          pushSystem('[ws] (non-json)');
+          console.log('[ws] non-json');
         }
       };
     }
@@ -42,6 +43,16 @@ export default function Chat({ onResponse }) {
   function pushSystem(text) {
     setMessages((m) => [...m, { role: 'system', text }]);
   }
+
+  // Expose imperative methods so App can inject autoplay DJ replies
+  // (which bypass the user-submit path and would otherwise not appear).
+  useImperativeHandle(ref, () => ({
+    appendAssistant(text) {
+      const trimmed = (text || '').trim();
+      if (!trimmed) return;
+      setMessages((m) => [...m, { role: 'assistant', text: trimmed }]);
+    },
+  }), []);
 
   async function submit() {
     const text = input.trim();
@@ -61,7 +72,12 @@ export default function Chat({ onResponse }) {
         return;
       }
       const data = await r.json();
-      setMessages((m) => [...m, { role: 'assistant', text: data.say || '(no reply)' }]);
+      // DJ mode may return an intentionally-empty say between crossfades;
+      // don't litter the chat with empty bubbles or "(no reply)" placeholders.
+      const replyText = (data.say || '').trim();
+      if (replyText) {
+        setMessages((m) => [...m, { role: 'assistant', text: replyText }]);
+      }
       onResponse?.(data);
     } catch (err) {
       pushSystem(`[error] ${String(err)}`);
@@ -93,4 +109,6 @@ export default function Chat({ onResponse }) {
       </div>
     </div>
   );
-}
+});
+
+export default Chat;

@@ -98,3 +98,33 @@ describe('context.build inspiration pool', () => {
       .not.toMatch(/# Inspiration Pool/);
   });
 });
+
+describe('context.build DJ mode directives', () => {
+  it('omits directives when mode is listen', () => {
+    const p = build({ userMsg: 'hi', mode: 'listen' });
+    expect(p).not.toMatch(/# DJ Mode Directives/);
+  });
+
+  it('renders directives when mode is dj', () => {
+    const p = build({ userMsg: 'hi', mode: 'dj', djTalkEvery: 4 });
+    expect(p).toMatch(/# DJ Mode Directives/);
+    expect(p).toContain('1 say block per 4 tracks');
+    expect(p).toContain('BPM steady');  // jargon hint
+  });
+
+  it('respects djTalkEvery in the directive text', () => {
+    const p = build({ userMsg: 'hi', mode: 'dj', djTalkEvery: 7 });
+    expect(p).toContain('1 say block per 7 tracks');
+  });
+
+  it('defaults djTalkEvery to 4 when not provided', () => {
+    const p = build({ userMsg: 'hi', mode: 'dj' });
+    expect(p).toContain('1 say block per 4 tracks');
+  });
+
+  it('handles djTalkEvery=null gracefully (listen path with conditional)', () => {
+    const p = build({ userMsg: 'hi', mode: 'dj', djTalkEvery: null });
+    // null falls back to default 4
+    expect(p).toContain('1 say block per 4 tracks');
+  });
+});
