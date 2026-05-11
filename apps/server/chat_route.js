@@ -5,6 +5,7 @@ import { synth as synthTts } from './tts.js';
 import { rerank, applyRank } from './taste_rank.js';
 import { loadProfileSummary } from './profile_summary.js';
 import { pickSeeds, recallSimilar } from './recall.js';
+import { loadMode, loadDjTalkEvery } from './transition_score.js';
 
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
@@ -43,6 +44,13 @@ export function registerChat(app, db, opts = {}) {
     const history = loadHistory.all().reverse();
     const plays   = loadPlays.all().reverse();
 
+    const mode = loadMode(db);
+    const djTalkEvery = mode === 'dj' ? loadDjTalkEvery(db) : null;
+
+    const prevSongId = mode === 'dj'
+      ? plays.slice().reverse().find((p) => p.action === 'finish' || p.action === 'start')?.song_id
+      : null;
+
     // Profile summary: both paths.
     let profileSummary = null;
     if (tasteDb) {
@@ -73,6 +81,8 @@ export function registerChat(app, db, opts = {}) {
       history, plays, autoplay,
       profileSummary,
       inspirationPool,
+      mode,
+      djTalkEvery,
     });
 
     let brainOut;
@@ -123,7 +133,13 @@ export function registerChat(app, db, opts = {}) {
       for (const p of inspirationPool) poolOrder[p.song_id] = p.pool_idx;
     }
 
-    const ranked = await rerank(queue.map((q) => q.song_id), poolOrder ? { poolOrder } : {});
+    const rerankOpts = {};
+    if (poolOrder) rerankOpts.poolOrder = poolOrder;
+    if (mode === 'dj') {
+      rerankOpts.mode = 'dj';
+      if (prevSongId) rerankOpts.prevSongId = String(prevSongId);
+    }
+    const ranked = await rerank(queue.map((q) => q.song_id), rerankOpts);
     const orderedQueue = applyRank(queue, ranked);
 
     let dj_audio_url = null;
