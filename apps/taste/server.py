@@ -36,6 +36,7 @@ import numpy as np
 # Enable `from build_profile import build_profile` for /rebuild.
 sys.path.insert(0, str(Path(__file__).parent / "scripts"))
 from build_profile import build_profile as _build_profile  # noqa: E402
+from camelot import compat as camelot_compat  # noqa: E402
 
 
 DEFAULT_TASTE_DB = os.environ.get("CLAUDIO_TASTE_DB", "E:/Claudio/data/taste.db")
@@ -89,14 +90,15 @@ def ensure_tracks_columns(taste_db_path: str) -> None:
 
 _lock = threading.RLock()
 _state: dict = {
-    "profile":       None,   # np.ndarray shape (1042,), L2-normalized
-    "feat_by_sid":   {},     # song_id(str) -> np.ndarray (1042,)
-    "sample_count":  0,
-    "profile_ts":    0,
-    "loaded_at":     0,
-    "taste_db":      DEFAULT_TASTE_DB,
-    "state_db":      DEFAULT_STATE_DB,
-    "profile_id":    DEFAULT_PROFILE_ID,
+    "profile":            None,   # np.ndarray shape (1042,), L2-normalized
+    "feat_by_sid":        {},     # song_id(str) -> np.ndarray (1042,)
+    "audio_meta_by_sid":  {},     # NEW: song_id(str) -> {bpm, music_key, energy_curve, ...}
+    "sample_count":       0,
+    "profile_ts":         0,
+    "loaded_at":          0,
+    "taste_db":           DEFAULT_TASTE_DB,
+    "state_db":           DEFAULT_STATE_DB,
+    "profile_id":         DEFAULT_PROFILE_ID,
 }
 
 _scan_event = threading.Event()
@@ -126,6 +128,23 @@ def load_state() -> tuple[bool, str]:
             "SELECT song_id, feat_vec FROM tracks WHERE feat_vec IS NOT NULL"
         ):
             feat_by_sid[str(sid)] = np.frombuffer(blob, dtype=np.float32)
+
+        audio_meta_by_sid: dict[str, dict] = {}
+        for sid, bpm, music_key, energy_curve_blob, outro_start, outro_dur in con.execute(
+            "SELECT song_id, bpm, music_key, energy_curve, outro_start_ms, outro_duration_ms "
+            "FROM tracks WHERE bpm IS NOT NULL AND bpm > 0 AND music_key IS NOT NULL"
+        ):
+            energy_curve = (
+                np.frombuffer(energy_curve_blob, dtype=np.float32)
+                if energy_curve_blob else np.zeros(0, dtype=np.float32)
+            )
+            audio_meta_by_sid[str(sid)] = {
+                "bpm": float(bpm),
+                "music_key": str(music_key),
+                "energy_curve": energy_curve,
+                "outro_start_ms": int(outro_start or 0),
+                "outro_duration_ms": int(outro_dur or 0),
+            }
     finally:
         con.close()
 
@@ -133,6 +152,7 @@ def load_state() -> tuple[bool, str]:
         with _lock:
             _state["profile"] = None
             _state["feat_by_sid"] = feat_by_sid
+            _state["audio_meta_by_sid"] = audio_meta_by_sid
             _state["sample_count"] = 0
             _state["profile_ts"] = 0
             _state["loaded_at"] = int(time.time() * 1000)
@@ -147,6 +167,7 @@ def load_state() -> tuple[bool, str]:
     with _lock:
         _state["profile"] = profile
         _state["feat_by_sid"] = feat_by_sid
+        _state["audio_meta_by_sid"] = audio_meta_by_sid
         _state["sample_count"] = sample_count
         _state["profile_ts"] = updated_at
         _state["loaded_at"] = int(time.time() * 1000)
@@ -170,12 +191,115 @@ def recent_play_set(candidates: list[str], now_ms: int) -> set[str]:
     return {str(r[0]) for r in rows}
 
 
+BPM_HARD_GATE = 0.06
+DJ_TOP_K = 5
+DJ_SOFTMAX_TAU = 0.5
+DJ_MIN_CANDIDATES = 5
+SOFT_BPM_WEIGHT = 0.4
+SOFT_ENERGY_WEIGHT = 0.3
+SOFT_COSINE_WEIGHT = 0.3
+
+
+def _bpm_proximity(prev_bpm: float, cand_bpm: float) -> float:
+    return max(0.0, 1.0 - abs(prev_bpm - cand_bpm) / 30.0)
+
+
+def _energy_continuity(prev_meta: dict, cand_meta: dict) -> float:
+    prev_curve = prev_meta["energy_curve"]
+    cand_curve = cand_meta["energy_curve"]
+    if prev_curve.size == 0 or cand_curve.size == 0:
+        return 0.5
+    # Outro: slice from stored outro_start_ms (1Hz energy curve).
+    prev_outro = prev_curve[max(0, prev_meta["outro_start_ms"] // 1000):]
+    cand_intro = cand_curve[: min(10, cand_curve.size)]
+    if prev_outro.size == 0:
+        prev_outro = prev_curve[-3:] if prev_curve.size > 3 else prev_curve
+    prev_avg = float(prev_outro.mean()) if prev_outro.size else 0.0
+    cand_avg = float(cand_intro.mean()) if cand_intro.size else 0.0
+    return max(0.0, 1.0 - abs(prev_avg - cand_avg))
+
+
+def _dj_score_candidates(
+    candidates: list[str],
+    prev_meta: dict,
+    audio_meta_by_sid: dict,
+    feat_by_sid: dict,
+    profile: np.ndarray,
+) -> list[tuple[str, float]]:
+    """Apply hard gates + soft score. Returns [(sid, score)] for survivors."""
+    out: list[tuple[str, float]] = []
+    for sid in candidates:
+        cand_meta = audio_meta_by_sid.get(sid)
+        if cand_meta is None:
+            continue
+        if abs(cand_meta["bpm"] - prev_meta["bpm"]) / max(prev_meta["bpm"], 1e-6) > BPM_HARD_GATE:
+            continue
+        if camelot_compat(prev_meta["music_key"], cand_meta["music_key"]) < 0.5:
+            continue
+        bpm_p = _bpm_proximity(prev_meta["bpm"], cand_meta["bpm"])
+        energy_c = _energy_continuity(prev_meta, cand_meta)
+        feat_vec = feat_by_sid.get(sid)
+        cos = float(np.dot(profile, feat_vec)) if feat_vec is not None else 0.0
+        score = (
+            SOFT_BPM_WEIGHT * bpm_p
+            + SOFT_ENERGY_WEIGHT * energy_c
+            + SOFT_COSINE_WEIGHT * cos
+        )
+        out.append((sid, score))
+    return out
+
+
+def _softmax_pick(scored: list[tuple[str, float]], k: int, tau: float) -> str:
+    """Sample one sid from the top-K of scored via softmax(τ)."""
+    top = sorted(scored, key=lambda x: x[1], reverse=True)[:k]
+    if not top:
+        return ""
+    sids = [s for s, _ in top]
+    scores = np.array([sc for _, sc in top], dtype=np.float64)
+    z = (scores - scores.max()) / max(tau, 1e-6)
+    probs = np.exp(z)
+    probs /= probs.sum()
+    return str(np.random.choice(sids, p=probs))
+
+
 def rank(candidates: list[str], now_ms: int,
-         pool_order: dict[str, int] | None = None) -> list[dict]:
+         pool_order: dict[str, int] | None = None,
+         mode: str = "listen",
+         prev_song_id: str | None = None) -> list[dict]:
     with _lock:
         profile = _state["profile"]
         feat_by_sid = _state["feat_by_sid"]
+        audio_meta_by_sid = _state["audio_meta_by_sid"]
 
+    if mode == "dj" and prev_song_id and audio_meta_by_sid.get(prev_song_id):
+        prev_meta = audio_meta_by_sid[prev_song_id]
+        scored = _dj_score_candidates(
+            candidates, prev_meta, audio_meta_by_sid, feat_by_sid, profile,
+        )
+        # Use DJ mode when enough candidates pass gates: either ≥5 pass (large library),
+        # or a majority pass (≥50% of the candidate set, handles small libraries).
+        dj_ok = len(scored) >= DJ_MIN_CANDIDATES or (
+            len(scored) > 0 and len(scored) * 2 >= len(candidates)
+        )
+        if dj_ok:
+            picked = _softmax_pick(scored, DJ_TOP_K, DJ_SOFTMAX_TAU)
+            scored_sorted = sorted(scored, key=lambda x: x[1], reverse=True)
+            ordered = [picked] + [s for s, _ in scored_sorted if s != picked]
+            score_by_sid = dict(scored)
+            out: list[dict] = []
+            for sid in ordered:
+                out.append({
+                    "song_id": sid,
+                    "score": round(score_by_sid[sid], 6),
+                    "cosine": None,
+                    "recent": False,
+                    "reason": "dj transition",
+                })
+            return out
+        # fall through to Listen scoring when too few candidates pass gates
+        print(f"[rank] dj fallback: only {len(scored)}/{len(candidates)} candidates after gates", file=sys.stderr)
+
+    # === existing Listen-mode logic (unchanged) ===
     if profile is None:
         return [
             {"song_id": str(sid), "score": 0.0, "cosine": None,
@@ -334,11 +458,18 @@ class Handler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError) as e:
                     self._send(400, {"error": f"pool_order values must be ints: {e}"})
                     return
+            mode = body.get("mode") or "listen"
+            if mode not in ("listen", "dj"):
+                self._send(400, {"error": "mode must be listen or dj"})
+                return
+            prev_song_id = body.get("prev_song_id") or None
             now_ms = int(body.get("now_ms") or time.time() * 1000)
             ranked = rank(
                 [str(s) for s in cands],
                 now_ms,
                 pool_order=pool_order,
+                mode=mode,
+                prev_song_id=prev_song_id,
             )
             self._send(200, {"ranked": ranked, "now_ms": now_ms})
             return
