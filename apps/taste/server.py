@@ -276,12 +276,7 @@ def rank(candidates: list[str], now_ms: int,
         scored = _dj_score_candidates(
             candidates, prev_meta, audio_meta_by_sid, feat_by_sid, profile,
         )
-        # Use DJ mode when enough candidates pass gates: either ≥5 pass (large library),
-        # or a majority pass (≥50% of the candidate set, handles small libraries).
-        dj_ok = len(scored) >= DJ_MIN_CANDIDATES or (
-            len(scored) > 0 and len(scored) * 2 >= len(candidates)
-        )
-        if dj_ok:
+        if len(scored) >= DJ_MIN_CANDIDATES:
             picked = _softmax_pick(scored, DJ_TOP_K, DJ_SOFTMAX_TAU)
             scored_sorted = sorted(scored, key=lambda x: x[1], reverse=True)
             ordered = [picked] + [s for s, _ in scored_sorted if s != picked]
@@ -296,8 +291,7 @@ def rank(candidates: list[str], now_ms: int,
                     "reason": "dj transition",
                 })
             return out
-        # fall through to Listen scoring when too few candidates pass gates
-        print(f"[rank] dj fallback: only {len(scored)}/{len(candidates)} candidates after gates", file=sys.stderr)
+        print(f"[rank] dj fallback: only {len(scored)} candidates after gates", file=sys.stderr)
 
     # === existing Listen-mode logic (unchanged) ===
     if profile is None:
