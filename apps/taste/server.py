@@ -65,9 +65,19 @@ def ensure_tracks_columns(taste_db_path: str) -> None:
         ("outro_start_ms", "INTEGER"),
         ("outro_duration_ms", "INTEGER"),
     ]
+    _ALLOWED_TYPES = {"REAL", "TEXT", "BLOB", "INTEGER"}
+    for name, sqltype in new_cols:
+        if not name.isidentifier():
+            raise ValueError(f"invalid column name: {name!r}")
+        if sqltype not in _ALLOWED_TYPES:
+            raise ValueError(f"invalid column type: {sqltype!r}")
     con = sqlite3.connect(taste_db_path)
     try:
         existing = {row[1] for row in con.execute("PRAGMA table_info(tracks)")}
+        if not existing:
+            # tracks table doesn't exist yet (will be created by build_profile);
+            # nothing to migrate.
+            return
         for name, sqltype in new_cols:
             if name in existing:
                 continue
@@ -309,6 +319,7 @@ def main() -> int:
     _state["state_db"]   = args.state_db
     _state["profile_id"] = args.profile_id
 
+    # Must run before load_state() — load_state SELECTs columns added here.
     ensure_tracks_columns(_state["taste_db"])
     ok, msg = load_state()
     print(f"[rank] {msg}", file=sys.stderr)
