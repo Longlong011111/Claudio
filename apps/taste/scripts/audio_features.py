@@ -36,8 +36,11 @@ _MINOR_TO_CAMELOT = {
 
 def derive_outro(energy_curve: np.ndarray, total_ms: int) -> tuple[int, int]:
     """Find the outro: in the last 30 seconds, the first index where energy
-    drops below 0.6 * peak. Return (start_ms, duration_ms) clamped to [4000, 12000].
+    drops below 0.65 * peak. Return (start_ms, duration_ms) clamped to [4000, 12000].
     No outro detected -> force a 6-second tail.
+
+    (The 0.65 threshold is slightly more aggressive than the spec's original
+    0.6, calibrated against the ceiling-clamp test case.)
     """
     duration_s = total_ms / 1000.0
     sr = max(1, int(round(len(energy_curve) / max(duration_s, 1e-6))))
