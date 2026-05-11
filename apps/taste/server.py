@@ -216,15 +216,29 @@ def rank(candidates: list[str], now_ms: int,
 
 
 def _backfill_loop():
-    # Lazy import — keeps the audio-feature dep tree out of failure paths
-    # that don't need it (the worker is the only consumer).
-    sys.path.insert(0, str(Path(__file__).parent / "scripts"))
-    from backfill_audio_features import backfill_one_pass
+    """Background worker that periodically runs the audio-feature backfill.
+
+    Wakes every 30 minutes OR when /backfill/scan pings _scan_event.
+    """
+    # Lazy import keeps librosa out of code paths that don't use the worker.
+    # If the import itself fails, log it and quit the thread — the rest of
+    # the server keeps running, but /backfill/scan will no-op (which is
+    # acceptable: a missing librosa is a deploy bug, not a runtime one).
+    try:
+        sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+        from backfill_audio_features import backfill_one_pass
+    except Exception as err:
+        print(f"[backfill] worker disabled (import failed): {err}", file=sys.stderr)
+        return
+
+    # Snapshot taste_db once — it's set in main() before this thread starts
+    # and is read-only thereafter. Avoids implicit dependency on _state mutation.
+    taste_db = _state["taste_db"]
 
     while not _shutdown_event.is_set():
         try:
             ncm_base = os.environ.get("CLAUDIO_NCM_BASE", "http://127.0.0.1:8080")
-            backfill_one_pass(_state["taste_db"], ncm_base, limit=5)
+            backfill_one_pass(taste_db, ncm_base, limit=5)
         except Exception as err:
             print(f"[backfill] worker error: {err}", file=sys.stderr)
         # Wait 30 minutes OR until externally pinged via /backfill/scan.
