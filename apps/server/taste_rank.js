@@ -8,7 +8,7 @@ const REBUILD_TIMEOUT_MS = Number(process.env.CLAUDIO_RANK_REBUILD_TIMEOUT_MS ??
 
 /**
  * @param {string[]} songIds
- * @param {{poolOrder?: Record<string, number>}} [opts]
+ * @param {{poolOrder?: Record<string, number>, prevSongId?: string, mode?: 'listen'|'dj'}} [opts]
  * @returns {Promise<Array<{song_id:string, score:number, cosine:number|null, recent:boolean}>|null>}
  */
 export async function rerank(songIds, opts = {}) {
@@ -19,6 +19,10 @@ export async function rerank(songIds, opts = {}) {
   const body = { candidates: songIds };
   if (opts.poolOrder && Object.keys(opts.poolOrder).length) {
     body.pool_order = opts.poolOrder;
+  }
+  if (opts.mode === 'dj') {
+    body.mode = 'dj';
+    if (opts.prevSongId) body.prev_song_id = opts.prevSongId;
   }
   try {
     const res = await fetch(`${RANK_URL}/rank`, {
