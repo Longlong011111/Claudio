@@ -8,6 +8,7 @@ import { initDb } from './state.js';
 import { registerChat } from './chat_route.js';
 import { registerPlayEvent } from './play_event_route.js';
 import { registerNcmRoutes } from './ncm_routes.js';
+import { registerPrefs } from './prefs_route.js';
 import { attachWs } from './ws_hub.js';
 import { setCookie } from './ncm_api.js';
 import { loadCookie } from './ncm_auth.js';
@@ -59,6 +60,7 @@ export function startServer({
   registerChat(app, db, { tasteDb });
   registerPlayEvent(app, db);
   registerNcmRoutes(app);
+  registerPrefs(app, db);
 
   const server = http.createServer(app);
   const hub = attachWs(server);
