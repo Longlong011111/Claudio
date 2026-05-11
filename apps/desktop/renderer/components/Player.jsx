@@ -21,8 +21,21 @@ function fmtTime(s) {
   return `${m}:${sec.toString().padStart(2, '0')}`;
 }
 
-export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
-  const audioRef = useRef(null);
+export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen' }) {
+  const audioARef = useRef(null);
+  const audioBRef = useRef(null);
+  const [activeAudio, setActiveAudio] = useState('A');
+  // Web Audio API for sample-accurate fades (DJ mode only).
+  const audioCtxRef = useRef(null);
+  const gainARef = useRef(null);
+  const gainBRef = useRef(null);
+  const fadeTimerRef = useRef(null);
+
+  function getActive()       { return activeAudio === 'A' ? audioARef.current : audioBRef.current; }
+  function getInactive()     { return activeAudio === 'A' ? audioBRef.current : audioARef.current; }
+  function getActiveGain()   { return activeAudio === 'A' ? gainARef.current : gainBRef.current; }
+  function getInactiveGain() { return activeAudio === 'A' ? gainBRef.current : gainARef.current; }
+
   const [idx, setIdx] = useState(0);
   // djPlayed 控制"先播 DJ 稿再播首曲"的播头顺序。初始 true 表示无需播 DJ。
   const [djPlayed, setDjPlayed] = useState(true);
@@ -39,26 +52,81 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
   const lastStartKeyRef = useRef(null);
   // 记住上一次成功启播对应的 (queue, djAudioUrl) 引用，用来检测新一轮 chat。
   const playedForRef = useRef({ queue: null, djAudioUrl: null });
+  // NCM CDN 偶发 502：同 URL 给两次重试再 advance。计数在换曲/启播成功时归零。
+  const retryCountRef = useRef(0);
+  const retryTimerRef = useRef(null);
 
-  // 订阅 audio 元素的原生事件以同步 UI 状态（播放/暂停/进度）。
+  // One-time Web Audio context + GainNode setup.
   useEffect(() => {
-    const a = audioRef.current;
-    if (!a) return;
-    const onPlayState   = () => setIsPlaying(true);
-    const onPauseState  = () => setIsPlaying(false);
-    const onTime        = () => setProgress({ current: a.currentTime || 0, total: a.duration || 0 });
-    const onDurChange   = () => setProgress((p) => ({ ...p, total: a.duration || 0 }));
-    a.addEventListener('play', onPlayState);
-    a.addEventListener('pause', onPauseState);
-    a.addEventListener('timeupdate', onTime);
-    a.addEventListener('durationchange', onDurChange);
-    return () => {
-      a.removeEventListener('play', onPlayState);
-      a.removeEventListener('pause', onPauseState);
-      a.removeEventListener('timeupdate', onTime);
-      a.removeEventListener('durationchange', onDurChange);
+    if (audioCtxRef.current) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) {
+      console.warn('[player] Web Audio not supported; crossfade disabled');
+      return;
+    }
+    audioCtxRef.current = new Ctx();
+    const setupGain = (audioEl) => {
+      const src = audioCtxRef.current.createMediaElementSource(audioEl);
+      const gain = audioCtxRef.current.createGain();
+      src.connect(gain);
+      gain.connect(audioCtxRef.current.destination);
+      return gain;
     };
+    if (audioARef.current && audioBRef.current) {
+      gainARef.current = setupGain(audioARef.current);
+      gainBRef.current = setupGain(audioBRef.current);
+    }
   }, []);
+
+  // 订阅两个 audio 元素的原生事件以同步 UI 状态（播放/暂停/进度）。
+  // activeAudio 换向后重新绑定，确保 getActive() 指向正确的元素。
+  useEffect(() => {
+    const onTime = () => {
+      const a = getActive();
+      setProgress({ current: a?.currentTime || 0, total: a?.duration || 0 });
+    };
+    const onPlayState  = () => setIsPlaying(true);
+    const onPauseState = () => setIsPlaying(false);
+    const onDurChange  = () => {
+      const a = getActive();
+      setProgress((p) => ({ ...p, total: a?.duration || 0 }));
+    };
+    // Buffer-underrun diagnostics — confirms whether mid-song stutter is HTML5
+    // audio waiting on the CDN. Remove once root cause is pinned.
+    const onWaiting  = () => {
+      const a = getActive();
+      console.warn('[audio] waiting (buffer underrun) @', a?.currentTime?.toFixed(2), 'readyState=', a?.readyState);
+    };
+    const onStalled  = () => {
+      const a = getActive();
+      console.warn('[audio] stalled (no data) @', a?.currentTime?.toFixed(2), 'networkState=', a?.networkState);
+    };
+    const onPlaying  = () => {
+      const a = getActive();
+      console.log('[audio] playing/resumed @', a?.currentTime?.toFixed(2));
+    };
+    const elements = [audioARef.current, audioBRef.current].filter(Boolean);
+    elements.forEach((el) => {
+      el.addEventListener('play', onPlayState);
+      el.addEventListener('pause', onPauseState);
+      el.addEventListener('timeupdate', onTime);
+      el.addEventListener('durationchange', onDurChange);
+      el.addEventListener('waiting', onWaiting);
+      el.addEventListener('stalled', onStalled);
+      el.addEventListener('playing', onPlaying);
+    });
+    return () => {
+      elements.forEach((el) => {
+        el.removeEventListener('play', onPlayState);
+        el.removeEventListener('pause', onPauseState);
+        el.removeEventListener('timeupdate', onTime);
+        el.removeEventListener('durationchange', onDurChange);
+        el.removeEventListener('waiting', onWaiting);
+        el.removeEventListener('stalled', onStalled);
+        el.removeEventListener('playing', onPlaying);
+      });
+    };
+  }, [activeAudio]);
 
   // 换曲时从后端拉取真实 heart 状态（包含 NCM 历史的本地投影）。
   useEffect(() => {
@@ -72,14 +140,23 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     return () => { cancelled = true; };
   }, [idx, queue, djPlayed]);
 
-  // 音量：应用到 <audio> 元素，并持久化。
+  // 音量：优先走 GainNode（Web Audio），回退到 audio.volume。
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
+    const activeGain = getActiveGain();
+    const inactiveGain = getInactiveGain();
+    if (audioCtxRef.current && activeGain && inactiveGain) {
+      activeGain.gain.value = volume;
+      // Inactive gain is intentionally left alone here — a crossfade ramp
+      // may already be in progress; overwriting it would break the fade.
+    } else {
+      const a = getActive();
+      if (a) a.volume = volume;
+    }
     localStorage.setItem('claudio:volume', String(volume));
-  }, [volume]);
+  }, [volume, activeAudio]);
 
   useEffect(() => {
-    const a = audioRef.current;
+    const a = getActive();
     if (!a) return;
 
     // New round detection: queue or djAudioUrl reference changed. Reset the
@@ -110,9 +187,89 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     }
     if (!targetSrc) return;
     if (a.src === targetSrc) return;
+    // 换曲/换 DJ 稿：取消上一首的待重试，重置重试计数。
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+    retryCountRef.current = 0;
     a.src = targetSrc;
     a.play().catch((err) => console.warn('[player] play rejected:', err));
-  }, [queue, idx, djAudioUrl, djPlayed]);
+  }, [queue, idx, djAudioUrl, djPlayed, activeAudio]);
+
+  // DJ mode: preload next track + schedule crossfade timer.
+  useEffect(() => {
+    // Cancel any pending fade when deps change (mode switch, track advance, new queue).
+    if (fadeTimerRef.current) {
+      clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    if (mode !== 'dj') return;
+    if (!djPlayed) return;
+    const cur = queue[idx];
+    const next = queue[idx + 1];
+    if (!cur || !next) return;
+
+    const a = getActive();
+    if (!a || !audioCtxRef.current) return;
+
+    // Preload next into inactive element so it can start instantly at fade time.
+    const inactive = getInactive();
+    if (inactive && inactive.src !== next.url) {
+      inactive.src = next.url;
+      inactive.load();
+    }
+
+    // Fade timing from track's outro markers (set by chat_route from rank server).
+    const outroStartMs = Number(cur.outro_start_ms);
+    const outroDurMs   = Number(cur.outro_duration_ms);
+    const fadeDurMs    = Number.isFinite(outroDurMs) && outroDurMs >= 4_000
+      ? Math.min(12_000, outroDurMs)
+      : 6_000;
+
+    // Poll for fade trigger every 250ms — Web Audio handles the ramp itself
+    // once started, but we need to know WHEN to start.
+    const tick = () => {
+      if (!a || !Number.isFinite(a.duration)) return;
+      const totalMs = a.duration * 1000;
+      const fadeStartMs = Number.isFinite(outroStartMs) && outroStartMs > 0
+        ? outroStartMs
+        : Math.max(0, totalMs - 6_000);
+      if (a.currentTime * 1000 >= fadeStartMs) {
+        clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+        startCrossfade(fadeDurMs);
+      }
+    };
+    fadeTimerRef.current = setInterval(tick, 250);
+    return () => {
+      if (fadeTimerRef.current) clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    };
+  }, [mode, idx, queue, djPlayed]);
+
+  function startCrossfade(fadeDurMs) {
+    const ctx = audioCtxRef.current;
+    if (!ctx) return;
+    const t0       = ctx.currentTime;
+    const t1       = t0 + fadeDurMs / 1000;
+    const fromGain = getActiveGain();
+    const toGain   = getInactiveGain();
+    const toAudio  = getInactive();
+    if (!fromGain || !toGain || !toAudio) return;
+
+    fromGain.gain.cancelScheduledValues(t0);
+    fromGain.gain.setValueAtTime(volume, t0);
+    fromGain.gain.linearRampToValueAtTime(0, t1);
+
+    toGain.gain.cancelScheduledValues(t0);
+    toGain.gain.setValueAtTime(0, t0);
+    toGain.gain.linearRampToValueAtTime(volume, t1);
+
+    toAudio.play().catch((err) => console.warn('[player] crossfade play rejected:', err));
+
+    setTimeout(() => {
+      setActiveAudio((cur) => cur === 'A' ? 'B' : 'A');
+      setIdx((i) => i + 1);
+    }, fadeDurMs);
+  }
 
   function onPlay() {
     if (!djPlayed) return;  // DJ 播报阶段不埋点
@@ -125,15 +282,15 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     postEvent({
       song_id: track.song_id,
       action: 'start',
-      duration_total_ms: Math.round((audioRef.current?.duration || 0) * 1000) || null,
+      duration_total_ms: Math.round((getActive()?.duration || 0) * 1000) || null,
       source: 'chat_request',
     });
   }
 
   function onEnded() {
-    const a = audioRef.current;
+    const a = getActive();
     const played = a?.currentTime || 0;
-    const total = a?.duration || 0;
+    const total  = a?.duration   || 0;
     if (!djPlayed) {
       setDjPlayed(true);  // DJ 结束，下一个 effect 会播 queue[0]
       return;
@@ -146,7 +303,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     if (total > 0 && played < total - 1) {
       console.warn('[player] ended prematurely; ignoring', {
         played: Math.round(played * 10) / 10,
-        total: Math.round(total * 10) / 10,
+        total:  Math.round(total  * 10) / 10,
       });
       return;
     }
@@ -156,7 +313,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
         song_id: track.song_id,
         action: 'finish',
         duration_played_ms: Math.round(played * 1000) || null,
-        duration_total_ms: Math.round(total * 1000) || null,
+        duration_total_ms:  Math.round(total  * 1000) || null,
         source: 'chat_request',
       });
     }
@@ -165,24 +322,63 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     } else if (queue.length > 0) {
       // 到队列末尾：请求 autoplay 续杯。不再用 fire-once 的 ref 锁死——如果
       // autoplay 失败，用户可以手动点 next 再触发一次（App 里的 inflight ref
-      // 会去掉同一时刻的重复请求）。
-      onAutoplayRequest?.();
+      // 会去掉同一时刻的重复请求）。'end' = 节目自然过场，可以放 DJ 串场。
+      onAutoplayRequest?.('end');
     }
   }
 
   function onError() {
-    console.warn('[player] audio error, advancing');
+    const a = getActive();
     if (!djPlayed) { setDjPlayed(true); return; }  // DJ 加载失败也跳过
+
+    const track = queue[idx];
+    const err   = a?.error;
+    // err.code: 2=MEDIA_ERR_NETWORK, 4=MEDIA_ERR_SRC_NOT_SUPPORTED。
+    // NCM CDN 偶发 502 会被浏览器映射成 code=4（响应不是合法音频流），
+    // 同 URL 重试一两次通常就过。code=3(DECODE) 不重试，文件本身坏。
+    const transient = err && (err.code === 2 || err.code === 4);
+
+    if (transient && track && retryCountRef.current < 2) {
+      const attempt = retryCountRef.current + 1;
+      retryCountRef.current = attempt;
+      const delay = attempt === 1 ? 600 : 1200;
+      // 出错瞬间的进度——load() 会清零，重试成功后 seek 回去，避免"从头重播"。
+      const savedTime = a?.currentTime || 0;
+      console.warn(`[player] transient error (code=${err.code}) on "${track.name}" @ ${savedTime.toFixed(2)}s; retry #${attempt} in ${delay}ms`);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        const a2 = getActive();
+        if (!a2) return;
+        // 直接重置 src 触发重新拉流；load() 强制清掉上一次的 error 状态。
+        // 等 metadata 到位后先 seek 再 play——避免"先从 0 播几帧再跳转"的瑕疵。
+        a2.src = track.url;
+        a2.load();
+        const onMeta = () => {
+          if (savedTime > 1) {
+            try { a2.currentTime = savedTime; }
+            catch (e) { console.warn('[player] seek-after-retry failed:', e); }
+          }
+          a2.play().catch((e) => console.warn('[player] retry play rejected:', e));
+        };
+        a2.addEventListener('loadedmetadata', onMeta, { once: true });
+      }, delay);
+      return;
+    }
+
+    console.warn(`[player] giving up after ${retryCountRef.current} retries; advancing`);
+    retryCountRef.current = 0;
     if (idx + 1 < queue.length) {
       setIdx(idx + 1);
     } else if (queue.length > 0) {
-      // 队尾失败也要拿新队列——否则 NCM URL 过期后就静默停了。
-      onAutoplayRequest?.();
+      // 队尾失败也要拿新队列——否则 NCM URL 过期后就静默停了。'error' 让 App
+      // 把这次续杯的 DJ 稿丢掉，避免"歌中断 → DJ 又响 → 歌重播"的体验。
+      onAutoplayRequest?.('error');
     }
   }
 
   function togglePlay() {
-    const a = audioRef.current;
+    const a = getActive();
     if (!a) return;
     if (a.paused) {
       a.play().catch((err) => {
@@ -199,7 +395,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
   }
 
   function seek(e) {
-    const a = audioRef.current;
+    const a = getActive();
     if (!a || !(progress.total > 0)) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const frac = (e.clientX - rect.left) / rect.width;
@@ -210,12 +406,12 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     if (!djPlayed || targetIdx === idx) return;
     const track = queue[idx];
     if (track) {
-      const played = audioRef.current?.currentTime || 0;
+      const a = getActive();
       postEvent({
         song_id: track.song_id,
         action: 'skip',
-        duration_played_ms: Math.round(played * 1000),
-        duration_total_ms: Math.round((audioRef.current?.duration || 0) * 1000) || null,
+        duration_played_ms: Math.round((a?.currentTime || 0) * 1000),
+        duration_total_ms:  Math.round((a?.duration   || 0) * 1000) || null,
         source: 'chat_request',
       });
     }
@@ -232,19 +428,19 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
     if (!djPlayed) { setDjPlayed(true); return; }  // 跳过 DJ 直接进歌
     const track = queue[idx];
     if (track) {
-      const played = audioRef.current?.currentTime || 0;
+      const a = getActive();
       postEvent({
         song_id: track.song_id,
         action: 'skip',
-        duration_played_ms: Math.round(played * 1000),
-        duration_total_ms: Math.round((audioRef.current?.duration || 0) * 1000) || null,
+        duration_played_ms: Math.round((a?.currentTime || 0) * 1000),
+        duration_total_ms:  Math.round((a?.duration   || 0) * 1000) || null,
         source: 'chat_request',
       });
     }
     if (idx + 1 < queue.length) {
       setIdx(idx + 1);
     } else if (queue.length > 0) {
-      onAutoplayRequest?.();  // App 的 inflight ref 做去重
+      onAutoplayRequest?.('end');  // 用户主动续杯，等同节目自然过场，可带 DJ
     }
   }
 
@@ -286,11 +482,20 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest }) {
           )}
         </div>
       </div>
+
       <audio
-        ref={audioRef}
-        onPlay={onPlay}
-        onEnded={onEnded}
-        onError={onError}
+        ref={audioARef}
+        onPlay={activeAudio === 'A' ? onPlay : undefined}
+        onEnded={activeAudio === 'A' ? onEnded : undefined}
+        onError={activeAudio === 'A' ? onError : undefined}
+        style={{ display: 'none' }}
+      />
+      <audio
+        ref={audioBRef}
+        onPlay={activeAudio === 'B' ? onPlay : undefined}
+        onEnded={activeAudio === 'B' ? onEnded : undefined}
+        onError={activeAudio === 'B' ? onError : undefined}
+        style={{ display: 'none' }}
       />
 
       {(current || isDj) && (
