@@ -99,6 +99,10 @@ _state: dict = {
     "profile_id":    DEFAULT_PROFILE_ID,
 }
 
+_scan_event = threading.Event()
+_shutdown_event = threading.Event()
+_backfill_thread = None
+
 
 def load_state() -> tuple[bool, str]:
     try:
@@ -211,6 +215,23 @@ def rank(candidates: list[str], now_ms: int,
     return out
 
 
+def _backfill_loop():
+    # Lazy import — keeps the audio-feature dep tree out of failure paths
+    # that don't need it (the worker is the only consumer).
+    sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+    from backfill_audio_features import backfill_one_pass
+
+    while not _shutdown_event.is_set():
+        try:
+            ncm_base = os.environ.get("CLAUDIO_NCM_BASE", "http://127.0.0.1:8080")
+            backfill_one_pass(_state["taste_db"], ncm_base, limit=5)
+        except Exception as err:
+            print(f"[backfill] worker error: {err}", file=sys.stderr)
+        # Wait 30 minutes OR until externally pinged via /backfill/scan.
+        _scan_event.wait(timeout=1800)
+        _scan_event.clear()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write(f"[rank] {self.address_string()} {fmt % args}\n")
@@ -279,6 +300,11 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/backfill/scan":
+            _scan_event.set()
+            self._send(200, {"status": "scheduled"})
+            return
+
         if path == "/rank":
             cands = body.get("candidates") or []
             if not isinstance(cands, list):
@@ -326,11 +352,18 @@ def main() -> int:
     # Don't bail on !ok: a missing profile is a valid "first run" state;
     # the server still accepts /rank and returns pass-through results.
 
+    global _backfill_thread
+    _backfill_thread = threading.Thread(target=_backfill_loop, daemon=True, name="backfill")
+    _backfill_thread.start()
+    print("[rank] backfill worker thread started", file=sys.stderr)
+
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"[rank] listening on http://{args.host}:{args.port}", file=sys.stderr)
 
     def _shutdown(_sig, _frm):
         print("[rank] shutting down", file=sys.stderr)
+        _shutdown_event.set()
+        _scan_event.set()
         threading.Thread(target=srv.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGINT, _shutdown)
