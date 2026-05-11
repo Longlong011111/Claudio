@@ -52,6 +52,31 @@ RECENCY_DISCOUNT = 0.7                 # soft mute, don't hard-ban
 UNKNOWN_EXPLORATION_SCORE = float(os.environ.get("CLAUDIO_UNKNOWN_SCORE", "0.5"))
 
 
+def ensure_tracks_columns(taste_db_path: str) -> None:
+    """V2.5: auto-migrate the tracks table to add audio-feature columns.
+
+    Idempotent — uses PRAGMA table_info to skip columns that already exist.
+    Called once at server startup.
+    """
+    new_cols = [
+        ("bpm", "REAL"),
+        ("music_key", "TEXT"),
+        ("energy_curve", "BLOB"),
+        ("outro_start_ms", "INTEGER"),
+        ("outro_duration_ms", "INTEGER"),
+    ]
+    con = sqlite3.connect(taste_db_path)
+    try:
+        existing = {row[1] for row in con.execute("PRAGMA table_info(tracks)")}
+        for name, sqltype in new_cols:
+            if name in existing:
+                continue
+            con.execute(f"ALTER TABLE tracks ADD COLUMN {name} {sqltype}")
+        con.commit()
+    finally:
+        con.close()
+
+
 _lock = threading.RLock()
 _state: dict = {
     "profile":       None,   # np.ndarray shape (1042,), L2-normalized
@@ -284,6 +309,7 @@ def main() -> int:
     _state["state_db"]   = args.state_db
     _state["profile_id"] = args.profile_id
 
+    ensure_tracks_columns(_state["taste_db"])
     ok, msg = load_state()
     print(f"[rank] {msg}", file=sys.stderr)
     # Don't bail on !ok: a missing profile is a valid "first run" state;

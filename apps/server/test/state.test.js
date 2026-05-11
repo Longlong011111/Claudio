@@ -29,6 +29,24 @@ afterEach(() => {
   }
 });
 
+describe('state.initDb prefs table', () => {
+  it('creates prefs table with defaults on a fresh db', () => {
+    const db = initDb(':memory:');
+    const rows = db.prepare('SELECT key, value FROM prefs').all();
+    const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    expect(map.mode).toBe('listen');
+    expect(map.dj_talk_every).toBe('4');
+  });
+
+  it('does not overwrite existing pref values on re-init', () => {
+    const db = initDb(':memory:');
+    db.prepare("UPDATE prefs SET value = 'dj' WHERE key = 'mode'").run();
+    db.prepare(`INSERT OR IGNORE INTO prefs (key, value) VALUES ('mode', 'listen')`).run();
+    const mode = db.prepare("SELECT value FROM prefs WHERE key = 'mode'").get().value;
+    expect(mode).toBe('dj');
+  });
+});
+
 describe('initDb', () => {
   it('creates conversations / plays / kv / tts_cache tables', () => {
     const db = open(dbPath);

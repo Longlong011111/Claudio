@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS tts_cache (
 
 CREATE INDEX IF NOT EXISTS idx_plays_ts   ON plays(ts);
 CREATE INDEX IF NOT EXISTS idx_plays_song ON plays(song_id);
+
+CREATE TABLE IF NOT EXISTS prefs (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 /**
@@ -48,5 +53,7 @@ export function initDb(dbPath) {
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
   db.exec(SCHEMA);
+  db.prepare(`INSERT OR IGNORE INTO prefs (key, value) VALUES (?, ?)`).run('mode', 'listen');
+  db.prepare(`INSERT OR IGNORE INTO prefs (key, value) VALUES (?, ?)`).run('dj_talk_every', '4');
   return db;
 }
