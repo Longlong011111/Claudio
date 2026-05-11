@@ -21,6 +21,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from audio_features import AnalysisFailed, extract_features
 
+_DEFAULT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
+)
+
+
+def _open_with_ua(url: str, timeout: int):
+    req = urllib.request.Request(url, headers={"User-Agent": _DEFAULT_UA})
+    return urllib.request.urlopen(req, timeout=timeout)
+
 
 def resolve_ncm_url(song_id: str, ncm_base: str = "http://127.0.0.1:8080") -> str | None:
     """Hit the Node /api/ncm/song-url endpoint to get a fresh NCM mp3 URL.
@@ -29,7 +39,7 @@ def resolve_ncm_url(song_id: str, ncm_base: str = "http://127.0.0.1:8080") -> st
     """
     url = f"{ncm_base}/api/ncm/song-url?id={song_id}"
     try:
-        with urllib.request.urlopen(url, timeout=10) as resp:
+        with _open_with_ua(url, 10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data.get("url")
     except Exception:
@@ -38,7 +48,7 @@ def resolve_ncm_url(song_id: str, ncm_base: str = "http://127.0.0.1:8080") -> st
 
 def download_to_temp(url: str, dest: str) -> None:
     """Stream the mp3 to dest."""
-    with urllib.request.urlopen(url, timeout=30) as resp, open(dest, "wb") as f:
+    with _open_with_ua(url, 30) as resp, open(dest, "wb") as f:
         while True:
             chunk = resp.read(8192)
             if not chunk:
@@ -65,11 +75,13 @@ def backfill_one_pass(taste_db: str, ncm_base: str, limit: int = 5) -> int:
             continue
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
             tmp_path = tmp.name
+        succeeded = False
         try:
             download_to_temp(url, tmp_path)
             features = extract_features(tmp_path)
             _persist(taste_db, song_id, features)
             done += 1
+            succeeded = True
             print(f"[backfill] {song_id}: bpm={features['bpm']:.1f} key={features['music_key']}", file=sys.stderr)
         except AnalysisFailed as err:
             _mark_failed(taste_db, song_id)
@@ -82,7 +94,8 @@ def backfill_one_pass(taste_db: str, ncm_base: str, limit: int = 5) -> int:
                 os.unlink(tmp_path)
             except OSError:
                 pass
-        time.sleep(2)
+        if succeeded:
+            time.sleep(2)  # rate-limit NCM only when we actually hit it
     return done
 
 

@@ -56,3 +56,33 @@ describe('POST /api/ncm/qr/poll', () => {
     expect(api.setCookie).toHaveBeenCalledWith('C=1');
   });
 });
+
+describe('GET /api/ncm/song-url', () => {
+  it('returns the resolved URL', async () => {
+    api.songUrl.mockResolvedValueOnce('https://m7/abc.mp3');
+    const r = await request(buildApp()).get('/api/ncm/song-url?id=42');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ url: 'https://m7/abc.mp3' });
+    expect(api.songUrl).toHaveBeenCalledWith('42');
+  });
+
+  it('returns 400 when id is missing', async () => {
+    const r = await request(buildApp()).get('/api/ncm/song-url');
+    expect(r.status).toBe(400);
+    expect(api.songUrl).not.toHaveBeenCalled();
+  });
+
+  it('returns url:null when songUrl resolves to null (copyright blocked)', async () => {
+    api.songUrl.mockResolvedValueOnce(null);
+    const r = await request(buildApp()).get('/api/ncm/song-url?id=42');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ url: null });
+  });
+
+  it('returns 500 when songUrl throws', async () => {
+    api.songUrl.mockRejectedValueOnce(new Error('ncm down'));
+    const r = await request(buildApp()).get('/api/ncm/song-url?id=42');
+    expect(r.status).toBe(500);
+    expect(r.body.error).toBe('song_url_failed');
+  });
+});
