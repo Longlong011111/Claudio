@@ -55,5 +55,11 @@ export function initDb(dbPath) {
   db.exec(SCHEMA);
   db.prepare(`INSERT OR IGNORE INTO prefs (key, value) VALUES (?, ?)`).run('mode', 'listen');
   db.prepare(`INSERT OR IGNORE INTO prefs (key, value) VALUES (?, ?)`).run('dj_talk_every', '4');
+  // Bump listener_count on every Node boot (= every Electron launch).
+  // First-ever run creates the row with value '1'; subsequent runs +1.
+  db.prepare(`
+    INSERT INTO prefs (key, value) VALUES ('listener_count', '1')
+    ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)
+  `).run();
   return db;
 }

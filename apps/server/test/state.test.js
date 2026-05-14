@@ -71,3 +71,30 @@ describe('initDb', () => {
     expect(() => open(dbPath)).not.toThrow();
   });
 });
+
+describe('state.initDb listener_count', () => {
+  it('initializes listener_count to "1" on first run', () => {
+    const db = initDb(':memory:');
+    const row = db.prepare("SELECT value FROM prefs WHERE key = 'listener_count'").get();
+    expect(row.value).toBe('1');
+  });
+
+  it('increments listener_count on subsequent initDb calls against same file', () => {
+    const tmpPath = path.join(os.tmpdir(), `claudio-state-test-${Date.now()}.db`);
+    try {
+      let db = initDb(tmpPath);
+      expect(db.prepare("SELECT value FROM prefs WHERE key='listener_count'").get().value).toBe('1');
+      db.close();
+
+      db = initDb(tmpPath);
+      expect(db.prepare("SELECT value FROM prefs WHERE key='listener_count'").get().value).toBe('2');
+      db.close();
+
+      db = initDb(tmpPath);
+      expect(db.prepare("SELECT value FROM prefs WHERE key='listener_count'").get().value).toBe('3');
+      db.close();
+    } finally {
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  });
+});
