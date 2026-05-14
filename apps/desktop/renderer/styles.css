@@ -279,7 +279,7 @@ body {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(0, 0, 0, 0.5);
+  /* no backdrop — clock + card float on the app's natural dark body */
   display: flex;
   justify-content: center;
   align-items: flex-start;
