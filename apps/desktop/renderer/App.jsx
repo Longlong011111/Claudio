@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Chat from './components/Chat.jsx';
 import Player from './components/Player.jsx';
 import QrLogin from './components/QrLogin.jsx';
+import WelcomeCard from './components/WelcomeCard.jsx';
 
 export default function App() {
   const [queue, setQueue] = useState([]);
@@ -11,6 +12,8 @@ export default function App() {
   const [pinned, setPinned] = useState(false);
   const [mode, setMode] = useState('listen');
   const [djTalkEvery, setDjTalkEvery] = useState(4);
+  const [showWelcome, setShowWelcome] = useState(true);
+  const [listenerCount, setListenerCount] = useState(1);
   const autoplayInflightRef = useRef(false);
   const chatRef = useRef(null);
 
@@ -32,6 +35,8 @@ export default function App() {
         if (prefs.mode === 'dj' || prefs.mode === 'listen') setMode(prefs.mode);
         const n = Number(prefs.dj_talk_every);
         if (Number.isInteger(n) && n >= 1 && n <= 20) setDjTalkEvery(n);
+        const lc = Number(prefs.listener_count);
+        if (Number.isInteger(lc) && lc >= 1) setListenerCount(lc);
       })
       .catch(() => { /* keep defaults on error */ });
   }, []);
@@ -50,6 +55,11 @@ export default function App() {
         body: JSON.stringify({ value: next }),
       });
     } catch { /* persistence is best-effort; UI state is the source of truth */ }
+  }
+
+  async function pickMode(next) {
+    await changeMode(next);
+    setShowWelcome(false);
   }
 
   function applyChatResponse(r) {
@@ -94,6 +104,12 @@ export default function App() {
 
   return (
     <div className="app">
+      {showWelcome && (
+        <WelcomeCard
+          listenerCount={listenerCount}
+          onModeSelect={pickMode}
+        />
+      )}
       <header className="topbar">
         <div className="brand">
           <span className="logo">CLAUDIO</span>
