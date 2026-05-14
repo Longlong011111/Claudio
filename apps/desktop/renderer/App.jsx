@@ -103,7 +103,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app${showWelcome ? ' welcome-transparent' : ''}`}>
       {showWelcome ? (
         <WelcomeCard
           listenerCount={listenerCount}

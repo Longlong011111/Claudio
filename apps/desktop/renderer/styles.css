@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
-  background: #0a0a0a;
+  background: transparent;
   color: #0cff7f;
   font-family: ui-monospace, Consolas, "Courier New", monospace;
   user-select: none;
@@ -10,7 +10,8 @@ body {
   line-height: 1.4;
 }
 
-.app { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 8px; }
+.app { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 8px; background: #0a0a0a; }
+.app.welcome-transparent { background: transparent; }
 
 .topbar {
   display: flex; justify-content: space-between; align-items: center;
@@ -284,11 +285,8 @@ body {
   align-items: flex-start;
   padding: 16px;
   overflow: hidden;
-  /* Subtle dot stipple so the body doesn't look like flat dark. Matches the
-     card's own dot pattern at lower density so the whole window reads as one
-     designed surface. */
-  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.04) 1px, transparent 0);
-  background-size: 12px 12px;
+  /* No backdrop — when welcome shows, Electron window is transparent
+     (transparent: true in main process), so desktop shows behind the card. */
 }
 
 /* Big pixel clock peeking from above the card */

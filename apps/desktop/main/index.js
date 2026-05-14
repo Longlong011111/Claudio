@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 const { createTray } = require('./tray');
 const { registerToggleShortcut, unregisterAll } = require('./shortcut');
@@ -16,10 +16,13 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 420,
     height: 740,
-    resizable: false,
+    minWidth: 320,
+    minHeight: 480,
+    resizable: true,
     frame: false,
-    alwaysOnTop: true,
-    backgroundColor: '#0a0a0a',
+    transparent: true,             // welcome screen needs see-through window
+    alwaysOnTop: false,
+    backgroundColor: '#00000000',  // fully transparent; renderer paints its own bg
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -41,6 +44,18 @@ function createWindow() {
   });
   return win;
 }
+
+ipcMain.on('window:minimize', () => { mainWindow?.minimize(); });
+ipcMain.on('window:toggle-maximize', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.on('window:close', () => { mainWindow?.close(); });
+ipcMain.on('window:set-always-on-top', (_e, flag) => {
+  mainWindow?.setAlwaysOnTop(!!flag);
+});
+ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false);
 
 app.whenReady().then(() => {
   startServices();
