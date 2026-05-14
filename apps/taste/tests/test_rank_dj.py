@@ -82,16 +82,17 @@ def test_dj_mode_hard_gate_filters_incompatible_key():
 
 
 def test_dj_mode_falls_back_when_too_few_candidates():
-    """With < 5 candidates passing gates, Listen-mode scoring is used."""
-    # Only 3 near candidates: still < DJ_MIN_CANDIDATES (5)
+    """With < DJ_MIN_CANDIDATES (3) passing gates, Listen-mode scoring is used."""
+    # Only 2 pass gates: near1, near2 (near3 omitted). far filtered by BPM,
+    # mid filtered by key. 2 < 3 -> fallback to Listen.
     out = server.rank(
-        candidates=["far", "mid", "near1", "near2", "near3"],
+        candidates=["far", "mid", "near1", "near2"],
         now_ms=1_700_000_000_000,
         mode="dj",
         prev_song_id="prev",
     )
     sids = {r["song_id"] for r in out}
-    assert sids == {"far", "mid", "near1", "near2", "near3"}  # all included via Listen fallback
+    assert sids == {"far", "mid", "near1", "near2"}  # all included via Listen fallback
     # None of the rows should have DJ transition reason
     assert all(r.get("reason") != "dj transition" for r in out)
 

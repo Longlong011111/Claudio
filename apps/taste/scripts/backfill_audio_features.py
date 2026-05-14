@@ -128,6 +128,14 @@ def _mark_failed(taste_db: str, song_id: str) -> None:
         con.close()
 
 
+def _count_pending(taste_db: str) -> int:
+    con = sqlite3.connect(taste_db)
+    try:
+        return con.execute("SELECT count(*) FROM tracks WHERE bpm IS NULL").fetchone()[0]
+    finally:
+        con.close()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
@@ -135,15 +143,29 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=10_000)
     args = ap.parse_args()
 
-    total = 0
+    pending = _count_pending(args.taste_db)
+    print(f"[backfill] starting with {pending} tracks to analyze", file=sys.stderr)
+
+    total_ok = 0
+    attempts = 0
     while True:
-        n = backfill_one_pass(args.taste_db, args.ncm_base, limit=5)
-        if n == 0:
+        if attempts >= args.limit:
             break
-        total += n
-        if total >= args.limit:
+        n_ok = backfill_one_pass(args.taste_db, args.ncm_base, limit=5)
+        total_ok += n_ok
+        new_pending = _count_pending(args.taste_db)
+        # Termination: nothing changed (no NULL rows left, or batch couldn't
+        # even fetch rows). If pending decreased by 0, we're done.
+        if new_pending >= pending:
+            # No progress made — either table empty or something weird happened.
             break
-    print(f"[backfill] done, {total} tracks processed", file=sys.stderr)
+        attempts += (pending - new_pending)
+        pending = new_pending
+    print(
+        f"[backfill] done, {total_ok} tracks successfully processed, "
+        f"{pending} still NULL (transient failures, will retry on next run)",
+        file=sys.stderr,
+    )
 
 
 if __name__ == "__main__":

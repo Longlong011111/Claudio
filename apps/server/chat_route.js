@@ -13,6 +13,43 @@ function artistOf(song) {
 }
 
 /**
+ * Build a final DJ-mode queue from rerank's top-K result. For each picked
+ * song_id, try queue first (URL already resolved), then inspirationPool (need
+ * to resolve URL via songUrl). Returns up to `wantN` items.
+ */
+async function buildDjQueue(ranked, queue, inspirationPool, wantN) {
+  const byIdQueue = new Map(queue.map((q) => [String(q.song_id), q]));
+  const byIdPool = new Map(
+    (inspirationPool || []).map((p) => [String(p.song_id), p])
+  );
+  const out = [];
+  for (const r of ranked) {
+    if (out.length >= wantN) break;
+    const sid = String(r.song_id);
+    const existing = byIdQueue.get(sid);
+    if (existing) {
+      out.push({ ...existing, rank_score: r.score, rank_recent: !!r.recent });
+      continue;
+    }
+    const poolEntry = byIdPool.get(sid);
+    if (!poolEntry) continue;
+    const url = await songUrl(sid).catch(() => null);
+    if (!url) continue;
+    out.push({
+      song_id: sid,
+      name:    poolEntry.name,
+      artist:  poolEntry.artist,
+      cover:   poolEntry.cover,
+      url,
+      query:   null,
+      rank_score: r.score,
+      rank_recent: !!r.recent,
+    });
+  }
+  return out;
+}
+
+/**
  * @param {import('express').Express} app
  * @param {import('better-sqlite3').Database} db          state.db handle
  * @param {{tasteDb?: import('better-sqlite3').Database}} [opts]  taste.db handle for profile reads
@@ -139,8 +176,32 @@ export function registerChat(app, db, opts = {}) {
       rerankOpts.mode = 'dj';
       if (prevSongId) rerankOpts.prevSongId = String(prevSongId);
     }
-    const ranked = await rerank(queue.map((q) => q.song_id), rerankOpts);
-    const orderedQueue = applyRank(queue, ranked);
+
+    // DJ mode: expand candidates beyond Claude's 2-3 picks with the
+    // inspirationPool ids so the rank server has enough to pass BPM/key gates.
+    // Without this, hard gates filter the 2-3-track candidate pool to ~0 and
+    // DJ scoring falls back to listen-mode every time.
+    const queueIds = queue.map((q) => q.song_id);
+    const poolIds = (mode === 'dj' && inspirationPool)
+      ? inspirationPool.map((p) => p.song_id).filter((id) => !queueIds.includes(id))
+      : [];
+    const candidateIds = [...queueIds, ...poolIds];
+
+    const ranked = await rerank(candidateIds, rerankOpts);
+
+    // If DJ scoring fired (ranked rows have reason='dj transition'), rebuild
+    // the queue from the top-K of ranked. Otherwise fall through to applyRank.
+    const djFired = mode === 'dj'
+      && Array.isArray(ranked)
+      && ranked.length > 0
+      && ranked[0]?.reason === 'dj transition';
+
+    let orderedQueue;
+    if (djFired) {
+      orderedQueue = await buildDjQueue(ranked, queue, inspirationPool, 3);
+    } else {
+      orderedQueue = applyRank(queue, ranked);
+    }
 
     let dj_audio_url = null;
     const sayText = brainOut.say?.trim();

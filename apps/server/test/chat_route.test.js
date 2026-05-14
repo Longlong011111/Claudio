@@ -327,4 +327,69 @@ describe('POST /api/chat', () => {
     expect(tx.loadMode).toHaveBeenCalled();
     expect(tx.loadDjTalkEvery).toHaveBeenCalled();
   });
+
+  it('dj mode expands rerank candidates with inspirationPool ids', async () => {
+    tx.loadMode.mockReturnValueOnce('dj');
+    recall.pickSeeds.mockReturnValueOnce(['seed1']);
+    recall.recallSimilar.mockResolvedValueOnce([
+      { song_id: '901', name: 'Pool1', artist: 'P1', cover: null, pool_idx: 0 },
+      { song_id: '902', name: 'Pool2', artist: 'P2', cover: null, pool_idx: 1 },
+    ]);
+    brain.generate.mockResolvedValueOnce({
+      say: 'mixing', play: [{ query: 'a' }], reason: '', segue: '',
+    });
+    ncm.search.mockResolvedValueOnce([{ id: 1, name: 'A', ar: [{ name: 'x' }] }]);
+    ncm.songUrl.mockResolvedValueOnce('u-a');
+
+    const { app, db } = buildApp();
+    db.prepare("INSERT INTO plays (ts, song_id, action) VALUES (?,?,?)").run(Date.now(), '777', 'finish');
+
+    await request(app).post('/api/chat').send({ autoplay: true });
+
+    const rerankCall = taste.rerank.mock.calls[0];
+    const candidateIds = rerankCall[0];
+    // Should include both Claude's queue ('1') and pool ids ('901', '902')
+    expect(candidateIds).toContain('1');
+    expect(candidateIds).toContain('901');
+    expect(candidateIds).toContain('902');
+  });
+
+  it('dj mode rebuilds queue from rerank picks when ranked rows are dj transitions', async () => {
+    tx.loadMode.mockReturnValueOnce('dj');
+    recall.pickSeeds.mockReturnValueOnce(['seed1']);
+    recall.recallSimilar.mockResolvedValueOnce([
+      { song_id: '901', name: 'Pool1', artist: 'P1', cover: 'cp1', pool_idx: 0 },
+      { song_id: '902', name: 'Pool2', artist: 'P2', cover: 'cp2', pool_idx: 1 },
+    ]);
+    brain.generate.mockResolvedValueOnce({
+      say: 'mixing', play: [{ query: 'q1' }], reason: '', segue: '',
+    });
+    // Claude's queue: 1 song. Pool adds 2 candidates.
+    ncm.search.mockResolvedValueOnce([{ id: 1, name: 'Q1', ar: [{ name: 'qa' }] }]);
+    ncm.songUrl
+      .mockResolvedValueOnce('u-1')   // for queue song 1
+      .mockResolvedValueOnce('u-901') // resolved by buildDjQueue for pool song
+      .mockResolvedValueOnce('u-902');
+    // rerank returns DJ-style result: picked=902 first, then 901 and 1 by score
+    taste.rerank.mockResolvedValueOnce([
+      { song_id: '902', score: 0.85, cosine: null, recent: false, reason: 'dj transition' },
+      { song_id: '901', score: 0.80, cosine: null, recent: false, reason: 'dj transition' },
+      { song_id: '1',   score: 0.70, cosine: null, recent: false, reason: 'dj transition' },
+    ]);
+
+    const { app, db } = buildApp();
+    db.prepare("INSERT INTO plays (ts, song_id, action) VALUES (?,?,?)").run(Date.now(), '777', 'finish');
+
+    const r = await request(app).post('/api/chat').send({ autoplay: true });
+    expect(r.status).toBe(200);
+    expect(r.body.queue.length).toBe(3);
+    // First track should be 902 (picked), with URL resolved via songUrl
+    expect(r.body.queue[0].song_id).toBe('902');
+    expect(r.body.queue[0].name).toBe('Pool2');
+    expect(r.body.queue[0].artist).toBe('P2');
+    expect(r.body.queue[0].url).toBe('u-901');  // first songUrl call after the queue-builder one
+    expect(r.body.queue[1].song_id).toBe('901');
+    expect(r.body.queue[2].song_id).toBe('1');
+    expect(r.body.queue[2].name).toBe('Q1');  // from original queue, not pool
+  });
 });

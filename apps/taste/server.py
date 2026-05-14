@@ -194,7 +194,7 @@ def recent_play_set(candidates: list[str], now_ms: int) -> set[str]:
 BPM_HARD_GATE = 0.06
 DJ_TOP_K = 5
 DJ_SOFTMAX_TAU = 0.5
-DJ_MIN_CANDIDATES = 5
+DJ_MIN_CANDIDATES = 3  # was 5; loosened for personal-library scale (~1100 tracks)
 SOFT_BPM_WEIGHT = 0.4
 SOFT_ENERGY_WEIGHT = 0.3
 SOFT_COSINE_WEIGHT = 0.3
