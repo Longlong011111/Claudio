@@ -10,7 +10,10 @@ body {
   line-height: 1.4;
 }
 
-.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 6px; background: #0a0a0a; }
+/* App 容器一律透明：Electron 窗体已 transparent，Player 自己有暗底，
+   桌面壁纸从外面透进来，没有外圈方框感。Chat 区当前没有自带 bg —
+   下一步 C 阶段会给它做配套的圆角面板。 */
+.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 6px; background: transparent; }
 .app.welcome-transparent { background: transparent; }
 
 .clock {
