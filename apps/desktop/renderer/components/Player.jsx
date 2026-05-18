@@ -4,6 +4,7 @@ import TrackMeta from './player/TrackMeta.jsx';
 import TrackData from './player/TrackData.jsx';
 import ProgressBar from './player/ProgressBar.jsx';
 import LyricsToggle from './player/LyricsToggle.jsx';
+import { findActiveLine } from '../utils/lrcSync.js';
 
 function postEvent(body) {
   fetch(`${window.claudio.serverUrl}/api/play_event`, {
@@ -55,6 +56,15 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   // NCM CDN 偶发 502：同 URL 给两次重试再 advance。计数在换曲/启播成功时归零。
   const retryCountRef = useRef(0);
   const retryTimerRef = useRef(null);
+  // Lyrics: [{ts_ms, text}] | null。null = 未加载/无歌词；空数组 = 已确认无 LRC。
+  const [lyrics, setLyrics] = useState(null);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+  // 当前活跃歌词行 index；-1 = 在第一行之前
+  const [currentLineIdx, setCurrentLineIdx] = useState(-1);
+  const lyricsAbortRef = useRef(null);
+  // refs 镜像最新值，让闭包内的 onTime 不依赖过期 closure
+  const lyricsRef = useRef(null);
+  const currentLineIdxRef = useRef(-1);
 
   // Web Audio init is LAZY — only happens when DJ mode is actually needed.
   // In Listen mode the audio elements play through the default browser audio
@@ -101,7 +111,17 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   useEffect(() => {
     const onTime = () => {
       const a = getActive();
-      setProgress({ current: a?.currentTime || 0, total: a?.duration || 0 });
+      const cur = a?.currentTime || 0;
+      setProgress({ current: cur, total: a?.duration || 0 });
+      // Lyrics sync via refs (closure stays stable across track changes)
+      const lyr = lyricsRef.current;
+      if (lyr && lyr.length > 0) {
+        const idx2 = findActiveLine(lyr, cur * 1000);
+        if (idx2 !== currentLineIdxRef.current) {
+          currentLineIdxRef.current = idx2;
+          setCurrentLineIdx(idx2);
+        }
+      }
     };
     const onPlayState  = () => setIsPlaying(true);
     const onPauseState = () => setIsPlaying(false);
@@ -157,6 +177,48 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       .catch(() => { if (!cancelled) setHearted(false); });
     return () => { cancelled = true; };
   }, [idx, queue, djPlayed]);
+
+  // Lyrics: 切歌时取消上一个未完成的 lyrics 请求，重置 state，按当前 track 触发新 fetch
+  useEffect(() => {
+    // 取消旧请求
+    if (lyricsAbortRef.current) {
+      lyricsAbortRef.current.abort();
+      lyricsAbortRef.current = null;
+    }
+    const track = queue[idx];
+    const isDjNow = !djPlayed && djAudioUrl;
+    if (!track || isDjNow) {
+      setLyrics(null);
+      lyricsRef.current = null;
+      setLyricsLoading(false);
+      setCurrentLineIdx(-1);
+      currentLineIdxRef.current = -1;
+      return;
+    }
+    setLyrics(null);
+    lyricsRef.current = null;
+    setLyricsLoading(true);
+    setCurrentLineIdx(-1);
+    currentLineIdxRef.current = -1;
+    const ctl = new AbortController();
+    lyricsAbortRef.current = ctl;
+    fetch(`${window.claudio.serverUrl}/api/lyric/${encodeURIComponent(track.song_id)}`, { signal: ctl.signal })
+      .then((r) => r.ok ? r.json() : { hasLrc: false, lyrics: [] })
+      .then((data) => {
+        if (ctl.signal.aborted) return;
+        const arr = data.hasLrc ? (data.lyrics || []) : [];
+        setLyrics(arr);
+        lyricsRef.current = arr;
+        setLyricsLoading(false);
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setLyrics([]);
+        lyricsRef.current = [];
+        setLyricsLoading(false);
+      });
+    return () => { ctl.abort(); };
+  }, [idx, queue, djPlayed, djAudioUrl]);
 
   // 音量：优先走 GainNode（Web Audio），回退到 audio.volume。
   useEffect(() => {
