@@ -525,3 +525,50 @@ body {
   color: #4a4a52;
   z-index: 1;
 }
+
+/* ───────── Player · ClockHero ───────── */
+.clock-hero {
+  text-align: center;
+  padding: 16px 0 10px;
+}
+.clock-digits {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 44px;
+  line-height: 1;
+  color: #f0f4f0;
+  letter-spacing: 4px;
+  text-shadow:
+    0 0 8px rgba(74, 222, 128, 0.4),
+    0 0 16px rgba(74, 222, 128, 0.25);
+}
+.clock-colon {
+  color: #4ade80;
+  animation: clock-blink 1s steps(2) infinite;
+}
+@keyframes clock-blink { 50% { opacity: 0.3; } }
+.clock-date {
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 10px;
+}
+.clock-onair {
+  font-family: 'Courier New', monospace;
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.clock-onair .dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+.clock-onair.live { color: #4ade80; text-shadow: 0 0 6px rgba(74, 222, 128, 0.4); }
+.clock-onair.live .dot { background: #4ade80; box-shadow: 0 0 6px #4ade80; animation: clock-blink 1.5s ease-in-out infinite; }
+.clock-onair.idle { color: rgba(255, 255, 255, 0.3); }
+.clock-onair.idle .dot { background: rgba(255, 255, 255, 0.2); }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import ClockHero from './player/ClockHero.jsx';
 
 function postEvent(body) {
   fetch(`${window.claudio.serverUrl}/api/play_event`, {
@@ -461,6 +462,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
   return (
     <div className="player">
+      <ClockHero isPlaying={isPlaying} />
       <div className="track-row">
         {current?.cover && !isDj ? (
           <img className="cover" src={current.cover} alt="" referrerPolicy="no-referrer" />
