@@ -444,23 +444,10 @@ body {
   color: #d4d8d4;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
   background-size: 11px 11px;
-  isolation: isolate;
-}
-
-/* halo：circle closest-side 强制圆形 + 在最近边精确归零，
-   没有矩形几何、没有上下条带、alpha 收敛避免荧光满屏 */
-.player::before {
-  content: '';
-  position: absolute;
-  inset: -90px;
-  background: radial-gradient(
-    circle closest-side at center,
-    rgba(74, 222, 128, 0.14),
-    rgba(74, 222, 128, 0.05) 55%,
-    transparent 100%
-  );
-  pointer-events: none;
-  z-index: -1;
+  box-shadow:
+    0 0 24px rgba(74, 222, 128, 0.22),
+    0 0 48px rgba(74, 222, 128, 0.15),
+    0 0 80px rgba(74, 222, 128, 0.08);
 }
 
 /* top status row + drag handle */
