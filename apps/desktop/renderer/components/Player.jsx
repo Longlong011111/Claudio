@@ -401,6 +401,9 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   function togglePlay() {
     const a = getActive();
     if (!a) return;
+    // 第一次 togglePlay = 用户手势，确保 Web Audio 启动（Listen + DJ 都需要）。
+    // 这样 AnalyserNode 才能在 Listen 模式下也读到音频流。
+    ensureWebAudio();
     // Chromium suspends new AudioContext until first user gesture; resume it
     // here on click so the GainNode chain (which intercepts ALL audio) actually
     // outputs sound. Without this, audio.play() succeeds but you hear silence.
