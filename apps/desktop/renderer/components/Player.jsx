@@ -57,27 +57,37 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   const retryCountRef = useRef(0);
   const retryTimerRef = useRef(null);
 
-  // One-time Web Audio context + GainNode setup.
-  useEffect(() => {
-    if (audioCtxRef.current) return;
+  // Web Audio init is LAZY — only happens when DJ mode is actually needed.
+  // In Listen mode the audio elements play through the default browser audio
+  // path (audio.volume controls volume). createMediaElementSource() steals the
+  // audio output and routes it through Web Audio, which is useless and silent
+  // when the AudioContext is suspended by Chromium's autoplay policy.
+  function ensureWebAudio() {
+    if (audioCtxRef.current) return audioCtxRef.current;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) {
-      console.warn('[player] Web Audio not supported; crossfade disabled');
-      return;
+      console.warn('[player] Web Audio not supported; DJ crossfade disabled');
+      return null;
     }
-    audioCtxRef.current = new Ctx();
+    const ctx = new Ctx();
+    audioCtxRef.current = ctx;
     const setupGain = (audioEl) => {
-      const src = audioCtxRef.current.createMediaElementSource(audioEl);
-      const gain = audioCtxRef.current.createGain();
+      const src = ctx.createMediaElementSource(audioEl);
+      const gain = ctx.createGain();
       src.connect(gain);
-      gain.connect(audioCtxRef.current.destination);
+      gain.connect(ctx.destination);
       return gain;
     };
     if (audioARef.current && audioBRef.current) {
       gainARef.current = setupGain(audioARef.current);
       gainBRef.current = setupGain(audioBRef.current);
+      // Mirror current volume to the active gain so the level doesn't jump
+      // when we switch into DJ mode.
+      gainARef.current.gain.value = activeAudio === 'A' ? volume : 0;
+      gainBRef.current.gain.value = activeAudio === 'B' ? volume : 0;
     }
-  }, []);
+    return ctx;
+  }
 
   // 订阅两个 audio 元素的原生事件以同步 UI 状态（播放/暂停/进度）。
   // activeAudio 换向后重新绑定，确保 getActive() 指向正确的元素。
@@ -192,6 +202,12 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     retryCountRef.current = 0;
     a.src = targetSrc;
+    // If Web Audio is already lazily-initialized (DJ mode was activated at some
+    // point), make sure the context isn't stuck suspended.
+    const ctx = audioCtxRef.current;
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch((err) => console.warn('[player] audioCtx resume failed:', err));
+    }
     a.play().catch((err) => console.warn('[player] play rejected:', err));
   }, [queue, idx, djAudioUrl, djPlayed, activeAudio]);
 
@@ -209,7 +225,15 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     if (!cur || !next) return;
 
     const a = getActive();
-    if (!a || !audioCtxRef.current) return;
+    if (!a) return;
+    // Lazy-init Web Audio the first time DJ mode actually needs a crossfade.
+    // This runs after the user has interacted (toggling mode = a user gesture),
+    // so the AudioContext can be unsuspended.
+    const ctx = ensureWebAudio();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch((err) => console.warn('[player] audioCtx resume failed:', err));
+    }
 
     // Preload next into inactive element so it can start instantly at fade time.
     const inactive = getInactive();
@@ -381,6 +405,13 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   function togglePlay() {
     const a = getActive();
     if (!a) return;
+    // Chromium suspends new AudioContext until first user gesture; resume it
+    // here on click so the GainNode chain (which intercepts ALL audio) actually
+    // outputs sound. Without this, audio.play() succeeds but you hear silence.
+    const ctx = audioCtxRef.current;
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch((err) => console.warn('[player] audioCtx resume failed:', err));
+    }
     if (a.paused) {
       a.play().catch((err) => {
         console.warn('[player] play rejected:', err);
