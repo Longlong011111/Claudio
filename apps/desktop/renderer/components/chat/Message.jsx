@@ -9,14 +9,14 @@ const LABELS = {
 };
 
 function Headphones() {
-  // 黑色头戴 + 绿色 LED；线条比 mockup 细一档（stroke 3 vs 5），跟原图笔触更协调
+  // 收窄 + 上移 + 缩小：cup 落在 Charmander 头的两侧（不是脸颊），耳机更小不抢戏
   return (
     <svg className="headphones" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path d="M 28 30 Q 50 12 72 30" stroke="#0a0a0a" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <ellipse cx="26" cy="36" rx="7" ry="9" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1.2" />
-      <circle cx="26" cy="36" r="2" fill="#4ade80" />
-      <ellipse cx="74" cy="36" rx="7" ry="9" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1.2" />
-      <circle cx="74" cy="36" r="2" fill="#4ade80" />
+      <path d="M 32 24 Q 50 10 68 24" stroke="#0a0a0a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      <ellipse cx="30" cy="30" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
+      <circle cx="30" cy="30" r="1.5" fill="#4ade80" />
+      <ellipse cx="70" cy="30" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
+      <circle cx="70" cy="30" r="1.5" fill="#4ade80" />
     </svg>
   );
 }

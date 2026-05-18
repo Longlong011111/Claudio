@@ -13,7 +13,7 @@ body {
 /* App 容器一律透明：Electron 窗体已 transparent，Player 自己有暗底，
    桌面壁纸从外面透进来，没有外圈方框感。Chat 区当前没有自带 bg —
    下一步 C 阶段会给它做配套的圆角面板。 */
-.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 6px; background: transparent; }
+.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 2px; background: transparent; }
 .app.welcome-transparent { background: transparent; }
 
 .clock {
@@ -355,14 +355,14 @@ body {
 /* ───────── Player · ClockHero ───────── */
 .clock-hero {
   text-align: center;
-  padding: 16px 0 10px;
+  padding: 10px 0 6px;
 }
 .clock-digits {
   font-family: 'Press Start 2P', monospace;
-  font-size: 50px;
+  font-size: 40px;
   line-height: 1;
   color: #f0f4f0;
-  letter-spacing: 5px;
+  letter-spacing: 4px;
   text-shadow:
     0 0 8px rgba(74, 222, 128, 0.4),
     0 0 16px rgba(74, 222, 128, 0.25);
@@ -405,8 +405,8 @@ body {
   background: #0a100c;
   border: 1px solid rgba(74, 222, 128, 0.18);
   border-radius: 14px;
-  padding: 14px 22px 16px;
-  margin: 16px 14px 12px;
+  padding: 10px 16px 12px;
+  margin: 10px 12px 4px;
   color: #d4d8d4;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
   background-size: 11px 11px;
@@ -706,8 +706,8 @@ body {
   background: #0a100c;
   border: 1px solid rgba(74, 222, 128, 0.18);
   border-radius: 14px;
-  padding: 12px 14px;
-  margin: 0 14px 14px;
+  padding: 10px 12px;
+  margin: 0 12px 10px;
   color: #d4d8d4;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
   background-size: 11px 11px;
