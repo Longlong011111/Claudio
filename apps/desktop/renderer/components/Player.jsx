@@ -3,6 +3,7 @@ import ClockHero from './player/ClockHero.jsx';
 import TrackMeta from './player/TrackMeta.jsx';
 import TrackData from './player/TrackData.jsx';
 import ProgressBar from './player/ProgressBar.jsx';
+import LyricsToggle from './player/LyricsToggle.jsx';
 
 function postEvent(body) {
   fetch(`${window.claudio.serverUrl}/api/play_event`, {
@@ -18,7 +19,7 @@ function absoluteUrl(maybeRelative) {
   return `${window.claudio.serverUrl}${maybeRelative}`;
 }
 
-export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen', pinned = false, onTogglePin, onMinimize }) {
+export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen', pinned = false, onTogglePin, onMinimize, lyricsOpen = false, onToggleLyrics }) {
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
   const [activeAudio, setActiveAudio] = useState('A');
@@ -615,7 +616,11 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
       <div className="player-foot">
         <span>● CONNECTED</span>
-        <span>STREAMING NCM</span>
+        <LyricsToggle
+          open={lyricsOpen}
+          onToggle={onToggleLyrics}
+          disabled={!current || isDj}
+        />
       </div>
     </div>
   );
