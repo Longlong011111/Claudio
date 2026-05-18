@@ -662,9 +662,13 @@ body {
   color: rgba(255, 255, 255, 0.4);
 }
 .ctrl-icon {
+  -webkit-appearance: none;
+  appearance: none;
   background: transparent;
   border: none;
   color: rgba(255, 255, 255, 0.7);
+  font-family: 'Segoe UI Symbol', 'Courier New', monospace;
+  font-variant-emoji: text;
   font-size: 16px;
   line-height: 1;
   cursor: pointer;

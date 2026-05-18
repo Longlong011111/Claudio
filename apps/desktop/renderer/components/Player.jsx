@@ -540,24 +540,24 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
                 title="previous"
                 onClick={prevTrack}
                 disabled={isDj || idx === 0}
-              >⏮</button>
+              >{'⏮︎'}</button>
               <button
                 className="ctrl-icon ctrl-icon-play"
                 title={isPlaying ? 'pause' : 'play'}
                 onClick={togglePlay}
-              >{isPlaying ? '⏸' : '▶'}</button>
+              >{isPlaying ? '⏸︎' : '▶︎'}</button>
               <button
                 className="ctrl-icon"
                 title="next"
                 onClick={nextTrack}
                 disabled={isDj}
-              >⏭</button>
+              >{'⏭︎'}</button>
               <button
                 className={`ctrl-icon ctrl-heart ${hearted ? 'on' : ''}`}
                 title={hearted ? 'unheart' : 'heart this'}
                 onClick={toggleHeart}
                 disabled={isDj || !current}
-              >{hearted ? '♥' : '♡'}</button>
+              >{hearted ? '♥︎' : '♡︎'}</button>
               <button
                 className={`ctrl-list ${showQueue ? 'active' : ''}`}
                 title={showQueue ? 'hide upcoming' : 'show upcoming'}
