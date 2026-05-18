@@ -13,7 +13,7 @@ body {
 /* App 容器一律透明：Electron 窗体已 transparent，Player 自己有暗底，
    桌面壁纸从外面透进来，没有外圈方框感。Chat 区当前没有自带 bg —
    下一步 C 阶段会给它做配套的圆角面板。 */
-.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 2px; background: transparent; }
+.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 0; background: transparent; }
 .app.welcome-transparent { background: transparent; }
 
 .clock {
@@ -406,7 +406,7 @@ body {
   border: 1px solid rgba(74, 222, 128, 0.18);
   border-radius: 14px;
   padding: 10px 16px 12px;
-  margin: 10px 12px 4px;
+  margin: 10px 12px 2px;
   color: #d4d8d4;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
   background-size: 11px 11px;

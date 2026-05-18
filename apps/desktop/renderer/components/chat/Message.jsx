@@ -9,14 +9,14 @@ const LABELS = {
 };
 
 function Headphones() {
-  // 收窄 + 上移 + 缩小：cup 落在 Charmander 头的两侧（不是脸颊），耳机更小不抢戏
+  // cup 落在脸颊位置（眼睛下方水平线附近），整体仍比初版小
   return (
     <svg className="headphones" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path d="M 32 24 Q 50 10 68 24" stroke="#0a0a0a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-      <ellipse cx="30" cy="30" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
-      <circle cx="30" cy="30" r="1.5" fill="#4ade80" />
-      <ellipse cx="70" cy="30" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
-      <circle cx="70" cy="30" r="1.5" fill="#4ade80" />
+      <path d="M 30 36 Q 50 18 70 36" stroke="#0a0a0a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      <ellipse cx="28" cy="44" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
+      <circle cx="28" cy="44" r="1.5" fill="#4ade80" />
+      <ellipse cx="72" cy="44" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
+      <circle cx="72" cy="44" r="1.5" fill="#4ade80" />
     </svg>
   );
 }
