@@ -71,16 +71,8 @@ export function registerLyric(app) {
       return res.json({ hasLrc: false, lyrics: [] });
     }
 
-    // DIAGNOSTIC: log raw NCM lyric response shape so we can see why hasLrc may be false
-    console.log('[lyric] song_id=%s raw_type=%s raw_len=%s raw_preview=%j',
-      songId,
-      typeof raw,
-      typeof raw === 'string' ? raw.length : 'N/A',
-      typeof raw === 'string' ? raw.slice(0, 200) : raw);
-
     const lyrics = parseLrc(raw);
     const hasLrc = lyrics.length > 0;
-    console.log('[lyric] song_id=%s parsed_count=%d hasLrc=%s', songId, lyrics.length, hasLrc);
     lruTouch(songId, { hasLrc, lyrics });
     res.json({ hasLrc, lyrics });
   });

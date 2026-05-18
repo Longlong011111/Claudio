@@ -870,12 +870,15 @@ body {
 
 /* ───────── Lyrics · panel gap + 浮动行 ───────── */
 
-/* .app.lyrics-open 时撑开 player↔chat 间距 36px，丝滑 transition */
+/* Space Grotesk: 圆润但有科技感的开源字体，托 Google Fonts CDN */
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&display=swap');
+
+/* .app.lyrics-open 时撑开 player↔chat 间距 52px（恰好两行歌词），丝滑 transition */
 .app {
   transition: gap 300ms cubic-bezier(0.2, 0, 0.2, 1);
 }
 .app.lyrics-open {
-  gap: 36px;
+  gap: 52px;
 }
 
 /* footer 里的 LYRICS 按钮 */
@@ -900,13 +903,13 @@ body {
   text-shadow: none;
 }
 
-/* 浮动歌词行：position 由 .app 的 flex column 自然分配；居中文字 */
+/* 浮动歌词行：D 风格 glow text + 细底线，2 行自动换行 */
 .lyrics-line {
-  height: 36px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 24px;
+  margin: 0 18px;
   pointer-events: none;
   animation: lyric-fade-in 280ms cubic-bezier(0.2, 0, 0.2, 1);
 }
@@ -915,29 +918,29 @@ body {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.lyrics-track {
-  width: 100%;
-  overflow: hidden;
-  /* 头尾各 12px mask fade，长行 marquee 时进出更柔和 */
-  -webkit-mask: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-          mask: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-}
-
 .lyrics-inner {
-  display: inline-block;
-  white-space: nowrap;
-  font-size: 13px;
-  color: #e8e8ec;
-  text-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
-}
-
-/* marquee：当文字超出 track 宽度时启用。CSS var 由 JS 注入。 */
-.lyrics-inner.marquee {
-  animation: lyric-marquee var(--marquee-duration, 6s) linear infinite;
-}
-@keyframes lyric-marquee {
-  0%   { transform: translateX(0); }
-  100% { transform: translateX(calc(-1 * var(--marquee-distance, 200px))); }
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  line-height: 1.3;
+  color: #d4eed8;
+  text-align: center;
+  text-shadow:
+    0 0 8px rgba(74, 222, 128, 0.55),
+    0 0 16px rgba(74, 222, 128, 0.25),
+    0 1px 3px rgba(0, 0, 0, 0.85);
+  /* 2 行自动换行，超过 2 行 ellipsis */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  /* 细绿色底线作为 D 风格分隔 */
+  padding: 4px 12px 6px;
+  border-bottom: 1px solid rgba(74, 222, 128, 0.28);
+  box-shadow: 0 1px 6px rgba(74, 222, 128, 0.18);
+  max-width: 100%;
+  word-break: break-word;
 }
 
 /* ───────── clock-hero 也作为 drag handle（修拖动不便） ───────── */
