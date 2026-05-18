@@ -447,18 +447,17 @@ body {
   isolation: isolate;
 }
 
-/* halo：纯 radial-gradient 椭圆，没有 box-shadow 的矩形几何，
-   边缘自然弥散为 transparent，眼睛看不到方向性 */
+/* halo：circle closest-side 强制圆形 + 在最近边精确归零，
+   没有矩形几何、没有上下条带、alpha 收敛避免荧光满屏 */
 .player::before {
   content: '';
   position: absolute;
-  inset: -140px;
+  inset: -90px;
   background: radial-gradient(
-    ellipse at center,
-    rgba(74, 222, 128, 0.18) 0%,
-    rgba(74, 222, 128, 0.10) 25%,
-    rgba(74, 222, 128, 0.04) 45%,
-    transparent 65%
+    circle closest-side at center,
+    rgba(74, 222, 128, 0.14),
+    rgba(74, 222, 128, 0.05) 55%,
+    transparent 100%
   );
   pointer-events: none;
   z-index: -1;
