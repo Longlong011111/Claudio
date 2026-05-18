@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ClockHero from './player/ClockHero.jsx';
+import TrackMeta from './player/TrackMeta.jsx';
 
 function postEvent(body) {
   fetch(`${window.claudio.serverUrl}/api/play_event`, {
@@ -502,27 +503,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
       <div className="player-divider"></div>
 
-      <div className="track-row">
-        {current?.cover && !isDj ? (
-          <img className="cover" src={current.cover} alt="" referrerPolicy="no-referrer" />
-        ) : (
-          <div className="cover cover-empty">{isDj ? '🎙' : '♪'}</div>
-        )}
-        <div className="track-meta">
-          <div className="now-playing">
-            {isDj ? 'Claudio speaking…' : (current ? current.name : '(nothing playing)')}
-          </div>
-          <div className="artist">{isDj ? 'DJ intro' : (current ? current.artist : '—')}</div>
-          {!isDj && current && typeof current.rank_score === 'number' && (
-            <div className="match-score" style={{ fontSize: 11, opacity: 0.7, marginTop: 2 }}>
-              {current.cosine == null
-                ? 'new find'
-                : `${Math.round(current.rank_score * 100)}% match`}
-              {current.rank_recent ? ' · recent' : ''}
-            </div>
-          )}
-        </div>
-      </div>
+      <TrackMeta track={current} isDj={isDj} />
 
       <audio
         ref={audioARef}
