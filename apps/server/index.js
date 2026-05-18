@@ -9,6 +9,7 @@ import { registerChat } from './chat_route.js';
 import { registerPlayEvent } from './play_event_route.js';
 import { registerNcmRoutes } from './ncm_routes.js';
 import { registerPrefs } from './prefs_route.js';
+import { registerLyric } from './lyric_route.js';
 import { attachWs } from './ws_hub.js';
 import { setCookie } from './ncm_api.js';
 import { loadCookie } from './ncm_auth.js';
@@ -61,6 +62,7 @@ export function startServer({
   registerPlayEvent(app, db);
   registerNcmRoutes(app);
   registerPrefs(app, db);
+  registerLyric(app);
 
   const server = http.createServer(app);
   const hub = attachWs(server);

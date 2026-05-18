@@ -4,6 +4,7 @@ const searchMock = vi.fn();
 const songUrlMock = vi.fn();
 const likeMock = vi.fn();
 const simiSongMock = vi.fn();
+const lyricMock = vi.fn();
 
 vi.mock('NeteaseCloudMusicApi', () => ({
   cloudsearch: (...args) => searchMock(...args),
@@ -11,6 +12,7 @@ vi.mock('NeteaseCloudMusicApi', () => ({
   song_url_v1: (...args) => songUrlMock(...args),
   like: (...args) => likeMock(...args),
   simi_song: (...args) => simiSongMock(...args),
+  lyric: (...args) => lyricMock(...args),
   login_qr_key: vi.fn(),
   login_qr_create: vi.fn(),
   login_qr_check: vi.fn(),
@@ -23,6 +25,7 @@ beforeEach(() => {
   songUrlMock.mockReset();
   likeMock.mockReset();
   simiSongMock.mockReset();
+  lyricMock.mockReset();
   setCookie('');
 });
 

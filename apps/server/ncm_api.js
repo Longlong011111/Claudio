@@ -7,6 +7,7 @@ const _search = ncm.cloudsearch || ncm.search;
 const song_url_v1 = ncm.song_url_v1;
 const _like = ncm.like;
 const _simi_song = ncm.simi_song;
+const _lyric = ncm.lyric;
 
 let currentCookie = '';
 
@@ -64,4 +65,15 @@ export async function simiSong(id, limit = 10) {
   const r = await _simi_song({ id, limit, cookie: currentCookie });
   const songs = r?.body?.songs ?? [];
   return songs.slice(0, limit);  // belt-and-suspenders if server returns more
+}
+
+/**
+ * Fetch raw LRC lyrics for a NCM song id.
+ * @param {number|string} id
+ * @returns {Promise<string>} raw LRC text (may be empty for instrumental / unavailable)
+ */
+export async function lyric(id) {
+  if (typeof _lyric !== 'function') return '';
+  const r = await _lyric({ id, cookie: currentCookie });
+  return r?.body?.lrc?.lyric ?? '';
 }
