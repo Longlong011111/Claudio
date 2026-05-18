@@ -43,11 +43,6 @@ body {
   text-shadow: 0 0 8px #0cff7f55;
 }
 
-.player {
-  border: 1px solid #0cff7f44;
-  border-radius: 4px;
-  padding: 8px 10px;
-}
 .player .track-row { display: flex; gap: 10px; align-items: center; }
 .player .cover {
   width: 56px; height: 56px; flex: none;
@@ -572,3 +567,57 @@ body {
 .clock-onair.live .dot { background: #4ade80; box-shadow: 0 0 6px #4ade80; animation: clock-blink 1.5s ease-in-out infinite; }
 .clock-onair.idle { color: rgba(255, 255, 255, 0.3); }
 .clock-onair.idle .dot { background: rgba(255, 255, 255, 0.2); }
+
+/* ───────── Player · 主容器 + halo ───────── */
+.player {
+  position: relative;
+  background: #0a100c;
+  border: 1px solid rgba(74, 222, 128, 0.18);
+  border-radius: 14px;
+  padding: 18px 16px 12px;
+  margin: 14px 12px;
+  color: #d4d8d4;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
+  background-size: 11px 11px;
+  box-shadow:
+    0 0 24px rgba(74, 222, 128, 0.22),
+    0 0 48px rgba(74, 222, 128, 0.15),
+    0 0 80px rgba(74, 222, 128, 0.08);
+}
+
+/* top status row */
+.player-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 4px;
+}
+.player-top .brand {
+  color: #4ade80;
+  font-weight: 600;
+  text-shadow: 0 0 6px rgba(74, 222, 128, 0.4);
+}
+
+/* footer row */
+.player-foot {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Courier New', monospace;
+  font-size: 8px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.25);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+}
+
+/* 中段 divider（clock 和 track 之间） */
+.player-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(74, 222, 128, 0.2), transparent);
+  margin: 14px 0 12px;
+}

@@ -493,7 +493,15 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
   return (
     <div className="player">
+      <div className="player-top">
+        <span className="brand">CLAUDIO · CH 01</span>
+        <span>{mode === 'dj' ? 'DJ MODE' : 'LISTEN MODE'}</span>
+      </div>
+
       <ClockHero isPlaying={isPlaying} />
+
+      <div className="player-divider"></div>
+
       <div className="track-row">
         {current?.cover && !isDj ? (
           <img className="cover" src={current.cover} alt="" referrerPolicy="no-referrer" />
@@ -613,6 +621,11 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
           )}
         </>
       )}
+
+      <div className="player-foot">
+        <span>● CONNECTED</span>
+        <span>STREAMING NCM</span>
+      </div>
     </div>
   );
 }
