@@ -23,6 +23,8 @@ function createWindow() {
     transparent: true,             // welcome screen needs see-through window
     alwaysOnTop: false,
     backgroundColor: '#00000000',  // fully transparent; renderer paints its own bg
+    hasShadow: false,              // 关掉 Windows DWM 给透明窗口加的外圈方框/阴影
+    roundedCorners: false,         // Win11: 不画系统 12px 圆角，让 Player 的圆角自己定基调
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
