@@ -444,10 +444,24 @@ body {
   color: #d4d8d4;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
   background-size: 11px 11px;
-  box-shadow:
-    0 0 24px rgba(74, 222, 128, 0.22),
-    0 0 48px rgba(74, 222, 128, 0.15),
-    0 0 80px rgba(74, 222, 128, 0.08);
+  isolation: isolate;
+}
+
+/* halo：纯 radial-gradient 椭圆，没有 box-shadow 的矩形几何，
+   边缘自然弥散为 transparent，眼睛看不到方向性 */
+.player::before {
+  content: '';
+  position: absolute;
+  inset: -140px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(74, 222, 128, 0.18) 0%,
+    rgba(74, 222, 128, 0.10) 25%,
+    rgba(74, 222, 128, 0.04) 45%,
+    transparent 65%
+  );
+  pointer-events: none;
+  z-index: -1;
 }
 
 /* top status row + drag handle */
