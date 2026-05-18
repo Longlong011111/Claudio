@@ -77,40 +77,6 @@ body {
 .up-next-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up-next-artist { color: #eaeaea88; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 
-.chat {
-  flex: 1; display: flex; flex-direction: column; gap: 6px;
-  min-height: 0;
-}
-/* Chat 暂态：C 阶段会做正式圆角面板。现在保持透明，避免画出可见方框 */
-.messages {
-  flex: 1; overflow-y: auto;
-  border: none;
-  padding: 6px 12px;
-  user-select: text;
-}
-.msg { margin: 4px 0; white-space: pre-wrap; word-break: break-word; }
-.msg-avatar { margin-right: 6px; vertical-align: middle; }
-.msg-user { color: #eaeaea; }
-.msg-assistant { color: #0cff7f; }
-.msg-assistant::before { content: '♪ '; }
-.msg-system { color: #888; font-size: 11px; }
-
-/* Chat input 暂态：透明输入框 + 小绿色发送，最小可视面。C 阶段重做 */
-.input-row { display: flex; gap: 6px; padding: 0 12px 12px; }
-.input-row input {
-  flex: 1; background: rgba(10, 16, 12, 0.55); border: 1px solid rgba(74, 222, 128, 0.18);
-  color: #eaeaea; padding: 6px 10px; font-family: inherit; font-size: 13px; outline: none;
-  border-radius: 6px;
-}
-.input-row input:focus { border-color: rgba(74, 222, 128, 0.5); }
-.input-row button {
-  background: rgba(74, 222, 128, 0.18); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.4);
-  padding: 6px 12px; font-family: inherit; font-weight: 600; cursor: pointer;
-  border-radius: 6px;
-}
-.input-row button:hover { background: rgba(74, 222, 128, 0.3); }
-.input-row button:disabled { opacity: 0.4; cursor: not-allowed; }
-
 .footer { display: flex; justify-content: flex-end; font-size: 11px; }
 .link-btn {
   background: none; border: none; color: #0cff7faa; cursor: pointer; font: inherit; text-decoration: underline;
@@ -727,4 +693,184 @@ body {
   border-radius: 50%;
   background: #4ade80;
   box-shadow: 0 0 6px #4ade80;
+}
+
+/* ───────── Chat · 主面板（跟 Player 同家族） ───────── */
+.chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  position: relative;
+  background: #0a100c;
+  border: 1px solid rgba(74, 222, 128, 0.18);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin: 0 14px 14px;
+  color: #d4d8d4;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
+  background-size: 11px 11px;
+  /* halo 比 Player 弱 60% */
+  box-shadow:
+    0 0 14px rgba(74, 222, 128, 0.13),
+    0 0 28px rgba(74, 222, 128, 0.08),
+    0 0 48px rgba(74, 222, 128, 0.04);
+}
+
+/* 消息滚动区 */
+.messages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 4px 6px 4px 2px;
+  user-select: text;
+  min-height: 0;
+
+  /* Firefox 滚动条 */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(74, 222, 128, 0.25) transparent;
+}
+/* Chromium 滚动条 */
+.messages::-webkit-scrollbar { width: 4px; }
+.messages::-webkit-scrollbar-track { background: transparent; }
+.messages::-webkit-scrollbar-thumb {
+  background: rgba(74, 222, 128, 0.20);
+  border-radius: 2px;
+}
+.messages::-webkit-scrollbar-thumb:hover {
+  background: rgba(74, 222, 128, 0.45);
+}
+
+/* 单条消息基础布局 */
+.msg { display: flex; gap: 12px; align-items: flex-start; }
+.msg.msg-user { justify-content: flex-end; }
+
+/* 头像 —— 44×44 圆形无外框，含加载失败 emoji 兜底 */
+.msg-avatar {
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  overflow: hidden;
+  position: relative;
+  background: linear-gradient(135deg, #2a4030, #1a2820);
+}
+.msg-avatar img {
+  position: relative;
+  z-index: 1;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.msg-avatar-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.55);
+  z-index: 0;
+}
+.msg-avatar svg.headphones {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* DJ 消息（左对齐） */
+.msg-body { flex: 1; min-width: 0; }
+.msg.msg-user .msg-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: calc(100% - 56px);
+}
+
+.msg-label {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.45);
+  margin-bottom: 4px;
+}
+
+.msg-bubble {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(74, 222, 128, 0.10);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #e8e8ec;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msg.msg-user .msg-bubble {
+  background: rgba(74, 222, 128, 0.08);
+  border-color: rgba(74, 222, 128, 0.15);
+}
+
+.msg-ts {
+  margin-top: 5px;
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: rgba(255, 255, 255, 0.32);
+}
+
+/* system 消息：朴素灰字，不走气泡 */
+.msg-system {
+  color: #888;
+  font-size: 11px;
+  font-family: 'Courier New', monospace;
+}
+
+/* ───────── Chat · 输入区 ───────── */
+.input-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.input-row input {
+  flex: 1;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(74, 222, 128, 0.15);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: #e8e8ec;
+  outline: none;
+}
+.input-row input::placeholder { color: rgba(255, 255, 255, 0.3); }
+.input-row input:focus { border-color: rgba(74, 222, 128, 0.5); }
+.input-row input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.input-row button {
+  width: 36px; height: 36px;
+  border-radius: 10px;
+  background: rgba(74, 222, 128, 0.18);
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+  color: #4ade80;
+  cursor: pointer;
+  text-shadow: 0 0 6px rgba(74, 222, 128, 0.5);
+  padding: 0;
+  font-family: inherit;
+}
+.input-row button:hover { background: rgba(74, 222, 128, 0.3); }
+.input-row button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.3);
+  text-shadow: none;
 }
