@@ -3,6 +3,7 @@ import Chat from './components/Chat.jsx';
 import Player from './components/Player.jsx';
 import QrLogin from './components/QrLogin.jsx';
 import WelcomeCard from './components/WelcomeCard.jsx';
+import LyricsLine from './components/player/LyricsLine.jsx';
 
 export default function App() {
   const [queue, setQueue] = useState([]);
@@ -13,6 +14,8 @@ export default function App() {
   const [djTalkEvery, setDjTalkEvery] = useState(4);
   const [showWelcome, setShowWelcome] = useState(true);
   const [listenerCount, setListenerCount] = useState(1);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [lyricLineText, setLyricLineText] = useState(null);
   const autoplayInflightRef = useRef(false);
   const chatRef = useRef(null);
 
@@ -97,7 +100,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app${showWelcome ? ' welcome-transparent' : ''}`}>
+    <div className={`app${showWelcome ? ' welcome-transparent' : ''}${lyricsOpen ? ' lyrics-open' : ''}`}>
       {showWelcome ? (
         <WelcomeCard
           listenerCount={listenerCount}
@@ -113,7 +116,12 @@ export default function App() {
             pinned={pinned}
             onTogglePin={togglePin}
             onMinimize={() => window.claudio.window?.minimize()}
+            lyricsOpen={lyricsOpen}
+            onToggleLyrics={() => setLyricsOpen((v) => !v)}
+            onLyricsLineChange={setLyricLineText}
           />
+
+          {lyricsOpen && <LyricsLine text={lyricLineText} />}
 
           <Chat
             ref={chatRef}

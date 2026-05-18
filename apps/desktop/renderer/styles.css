@@ -867,3 +867,80 @@ body {
   color: rgba(255, 255, 255, 0.3);
   text-shadow: none;
 }
+
+/* ───────── Lyrics · panel gap + 浮动行 ───────── */
+
+/* .app.lyrics-open 时撑开 player↔chat 间距 36px，丝滑 transition */
+.app {
+  transition: gap 300ms cubic-bezier(0.2, 0, 0.2, 1);
+}
+.app.lyrics-open {
+  gap: 36px;
+}
+
+/* footer 里的 LYRICS 按钮 */
+.lyrics-toggle {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: #4ade80;
+  font-family: 'Courier New', monospace;
+  font-size: 8px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  padding: 0;
+  transition: text-shadow 0.15s, color 0.15s;
+}
+.lyrics-toggle:hover { text-shadow: 0 0 6px rgba(74, 222, 128, 0.6); color: #5ce29a; }
+.lyrics-toggle.on { text-shadow: 0 0 8px rgba(74, 222, 128, 0.8); }
+.lyrics-toggle:disabled {
+  color: rgba(255, 255, 255, 0.2);
+  cursor: not-allowed;
+  text-shadow: none;
+}
+
+/* 浮动歌词行：position 由 .app 的 flex column 自然分配；居中文字 */
+.lyrics-line {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 24px;
+  pointer-events: none;
+  animation: lyric-fade-in 280ms cubic-bezier(0.2, 0, 0.2, 1);
+}
+@keyframes lyric-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.lyrics-track {
+  width: 100%;
+  overflow: hidden;
+  /* 头尾各 12px mask fade，长行 marquee 时进出更柔和 */
+  -webkit-mask: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+          mask: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+
+.lyrics-inner {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #e8e8ec;
+  text-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
+}
+
+/* marquee：当文字超出 track 宽度时启用。CSS var 由 JS 注入。 */
+.lyrics-inner.marquee {
+  animation: lyric-marquee var(--marquee-duration, 6s) linear infinite;
+}
+@keyframes lyric-marquee {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(calc(-1 * var(--marquee-distance, 200px))); }
+}
+
+/* ───────── clock-hero 也作为 drag handle（修拖动不便） ───────── */
+.clock-hero {
+  -webkit-app-region: drag;
+}
