@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
-import Charmander from './Charmander.jsx';
+import Message from './chat/Message.jsx';
+import ChatInput from './chat/ChatInput.jsx';
 
 const Chat = forwardRef(function Chat({ onResponse }, ref) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
+  // tick state 让相对时间每分钟刷新一次（"N 分钟前" 随时间递增）
+  const [now, setNow] = useState(() => Date.now());
   const wsRef = useRef(null);
   const messagesEndRef = useRef(null);
   const reconnectTimer = useRef(null);
@@ -40,6 +43,12 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // 每分钟更新一次 now，让所有 Message 里的相对时间字符串递增
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
   function pushSystem(text) {
     setMessages((m) => [...m, { role: 'system', text }]);
   }
@@ -50,7 +59,7 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
     appendAssistant(text) {
       const trimmed = (text || '').trim();
       if (!trimmed) return;
-      setMessages((m) => [...m, { role: 'assistant', text: trimmed }]);
+      setMessages((m) => [...m, { role: 'assistant', text: trimmed, ts: Date.now() }]);
     },
   }), []);
 
@@ -59,7 +68,7 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
     if (!text || busy) return;
     setInput('');
     setBusy(true);
-    setMessages((m) => [...m, { role: 'user', text }]);
+    setMessages((m) => [...m, { role: 'user', text, ts: Date.now() }]);
     try {
       const r = await fetch(`${window.claudio.serverUrl}/api/chat`, {
         method: 'POST',
@@ -76,7 +85,7 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
       // don't litter the chat with empty bubbles or "(no reply)" placeholders.
       const replyText = (data.say || '').trim();
       if (replyText) {
-        setMessages((m) => [...m, { role: 'assistant', text: replyText }]);
+        setMessages((m) => [...m, { role: 'assistant', text: replyText, ts: Date.now() }]);
       }
       onResponse?.(data);
     } catch (err) {
@@ -90,23 +99,11 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
     <div className="chat">
       <div className="messages">
         {messages.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}`}>
-            {m.role === 'user' && <Charmander size={18} className="msg-avatar" />}
-            {m.text}
-          </div>
+          <Message key={i} role={m.role} text={m.text} ts={m.ts} now={now} />
         ))}
         <div ref={messagesEndRef} />
       </div>
-      <div className="input-row">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
-          placeholder={busy ? 'Claudio is thinking...' : 'say something...'}
-          disabled={busy}
-        />
-        <button onClick={submit} disabled={busy}>send</button>
-      </div>
+      <ChatInput value={input} onChange={setInput} onSubmit={submit} busy={busy} />
     </div>
   );
 });
