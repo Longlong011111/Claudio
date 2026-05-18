@@ -6,6 +6,7 @@ import { rerank, applyRank } from './taste_rank.js';
 import { loadProfileSummary } from './profile_summary.js';
 import { pickSeeds, recallSimilar } from './recall.js';
 import { loadMode, loadDjTalkEvery } from './transition_score.js';
+import { decorateWithAudioMeta } from './audio_meta.js';
 
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
@@ -202,6 +203,7 @@ export function registerChat(app, db, opts = {}) {
     } else {
       orderedQueue = applyRank(queue, ranked);
     }
+    orderedQueue = decorateWithAudioMeta(orderedQueue, tasteDb);
 
     let dj_audio_url = null;
     const sayText = brainOut.say?.trim();

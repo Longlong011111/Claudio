@@ -196,6 +196,25 @@ describe('POST /api/chat', () => {
     expect(r.body.queue[1].rank_recent).toBe(true);
   });
 
+  it('decorates queue items with bpm/camelot/energy from taste.db', async () => {
+    const tasteDb = new Database(':memory:');
+    tasteDb.exec(`CREATE TABLE tracks (
+      song_id TEXT PRIMARY KEY, bpm REAL, music_key TEXT, energy_curve BLOB
+    )`);
+    const energyBlob = Buffer.from(new Float32Array([0.4, 0.4, 0.4]).buffer);
+    tasteDb.prepare('INSERT INTO tracks VALUES (?,?,?,?)').run('101', 104.0, '8B', energyBlob);
+
+    brain.generate.mockResolvedValueOnce({ say: 'ok', play: [{ query: 'q1' }], reason: '', segue: '' });
+    ncm.search.mockResolvedValueOnce([{ id: 101, name: 'A', ar: [{ name: 'X' }] }]);
+    ncm.songUrl.mockResolvedValueOnce('https://m7/a.mp3');
+    taste.rerank.mockResolvedValueOnce([{ song_id: '101', score: 0.8 }]);
+
+    const { app } = buildApp({ tasteDb });
+    const r = await request(app).post('/api/chat').send({ text: 'hi' });
+    expect(r.status).toBe(200);
+    expect(r.body.queue[0]).toMatchObject({ song_id: '101', bpm: 104, camelot: '8B', energy: 80 });
+  });
+
   it('injects profile summary into the prompt on user-chat path', async () => {
     profile.loadProfileSummary.mockReturnValueOnce({
       sample_count: 100, updated_at: Date.now(),
