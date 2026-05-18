@@ -772,13 +772,6 @@ body {
   color: rgba(255, 255, 255, 0.55);
   z-index: 0;
 }
-.msg-avatar svg.headphones {
-  position: absolute;
-  inset: 0;
-  width: 100%; height: 100%;
-  pointer-events: none;
-  z-index: 2;
-}
 
 /* DJ 消息（左对齐） */
 .msg-body { flex: 1; min-width: 0; }

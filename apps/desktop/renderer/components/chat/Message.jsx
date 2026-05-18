@@ -8,19 +8,6 @@ const LABELS = {
   user: 'longlong',
 };
 
-function Headphones() {
-  // cup 落在脸颊位置（眼睛下方水平线附近），整体仍比初版小
-  return (
-    <svg className="headphones" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path d="M 30 36 Q 50 18 70 36" stroke="#0a0a0a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-      <ellipse cx="28" cy="44" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
-      <circle cx="28" cy="44" r="1.5" fill="#4ade80" />
-      <ellipse cx="72" cy="44" rx="5" ry="7" fill="#1a1a1a" stroke="#0a0a0a" strokeWidth="1" />
-      <circle cx="72" cy="44" r="1.5" fill="#4ade80" />
-    </svg>
-  );
-}
-
 export default function Message({ role, text, ts, now }) {
   if (role === 'system') {
     return <div className="msg-system">{text}</div>;
@@ -38,7 +25,6 @@ export default function Message({ role, text, ts, now }) {
         alt={isDj ? 'Claudio' : 'you'}
         onError={(e) => { e.currentTarget.style.display = 'none'; }}
       />
-      {isDj && <Headphones />}
     </div>
   );
 
