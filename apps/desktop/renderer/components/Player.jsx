@@ -533,47 +533,48 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
             }}
           />
 
-          <div className="controls">
-            <button
-              className="ctrl-btn"
-              title="previous"
-              onClick={prevTrack}
-              disabled={isDj || idx === 0}
-            >⏮</button>
-            <button
-              className="ctrl-btn ctrl-btn-primary"
-              title={isPlaying ? 'pause' : 'play'}
-              onClick={togglePlay}
-            >{isPlaying ? '⏸' : '▶'}</button>
-            <button
-              className="ctrl-btn"
-              title="next"
-              onClick={nextTrack}
-              disabled={isDj}
-            >⏭</button>
-            <button
-              className={`ctrl-btn heart-btn ${hearted ? 'hearted' : ''}`}
-              title={hearted ? 'unheart (also removes from NCM)' : 'heart this (syncs to NCM)'}
-              onClick={toggleHeart}
-              disabled={isDj || !current}
-            >{hearted ? '♥' : '♡'}</button>
-            <button
-              className={`ctrl-btn list-btn ${showQueue ? 'active' : ''}`}
-              title={showQueue ? 'hide upcoming' : 'show upcoming'}
-              onClick={() => setShowQueue((v) => !v)}
-              disabled={isDj || queue.length <= idx + 1}
-            >LIST</button>
-          </div>
-
-          <div className="vol-row">
-            <span className="vol-label">VOL</span>
-            <input
-              type="range" min="0" max="1" step="0.01"
-              value={volume}
-              onChange={(e) => setVolume(parseFloat(e.target.value))}
-              className="vol-slider"
-              title={`volume ${Math.round(volume * 100)}%`}
-            />
+          <div className="player-controls">
+            <div className="ctrls-left">
+              <button
+                className="ctrl-icon"
+                title="previous"
+                onClick={prevTrack}
+                disabled={isDj || idx === 0}
+              >⏮</button>
+              <button
+                className="ctrl-icon ctrl-icon-play"
+                title={isPlaying ? 'pause' : 'play'}
+                onClick={togglePlay}
+              >{isPlaying ? '⏸' : '▶'}</button>
+              <button
+                className="ctrl-icon"
+                title="next"
+                onClick={nextTrack}
+                disabled={isDj}
+              >⏭</button>
+              <button
+                className={`ctrl-icon ctrl-heart ${hearted ? 'on' : ''}`}
+                title={hearted ? 'unheart' : 'heart this'}
+                onClick={toggleHeart}
+                disabled={isDj || !current}
+              >{hearted ? '♥' : '♡'}</button>
+              <button
+                className={`ctrl-list ${showQueue ? 'active' : ''}`}
+                title={showQueue ? 'hide upcoming' : 'show upcoming'}
+                onClick={() => setShowQueue((v) => !v)}
+                disabled={isDj || queue.length <= idx + 1}
+              >LIST</button>
+            </div>
+            <div className="ctrls-right">
+              <span className="vol-label">VOL</span>
+              <input
+                type="range" min="0" max="1" step="0.01"
+                value={volume}
+                onChange={(e) => setVolume(parseFloat(e.target.value))}
+                className="vol-slider"
+                title={`volume ${Math.round(volume * 100)}%`}
+              />
+            </div>
           </div>
 
           {!isDj && queue.length > idx + 1 && (

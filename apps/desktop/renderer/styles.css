@@ -43,84 +43,6 @@ body {
   text-shadow: 0 0 8px #0cff7f55;
 }
 
-.controls {
-  display: flex; align-items: center; justify-content: center;
-  gap: 6px; margin-top: 10px;
-}
-.ctrl-btn {
-  background: transparent;
-  border: 1px solid #eaeaea33;
-  color: #eaeaea;
-  cursor: pointer;
-  height: 28px; min-width: 44px; padding: 0 10px;
-  border-radius: 5px;
-  font-size: 13px; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  transition: border-color 0.12s, color 0.12s, background 0.12s;
-  font-family: "Segoe UI Symbol", ui-monospace, Consolas, monospace;
-}
-.ctrl-btn:hover:not(:disabled) {
-  border-color: #eaeaea88;
-  color: #ffffff;
-}
-.ctrl-btn:disabled { opacity: 0.25; cursor: not-allowed; }
-.ctrl-btn-primary {
-  border-color: #eaeaea88;
-  color: #ffffff;
-}
-.ctrl-btn-primary:hover:not(:disabled) {
-  border-color: #0cff7f;
-  color: #0cff7f;
-  background: #0cff7f11;
-}
-.heart-btn {
-  margin-left: 10px;
-  font-size: 14px;
-  letter-spacing: 0;
-}
-.heart-btn.hearted { color: #ff4d6d; border-color: #ff4d6d88; }
-.heart-btn.hearted:hover:not(:disabled) {
-  color: #ff4d6d;
-  border-color: #ff4d6d;
-  background: #ff4d6d11;
-}
-
-.list-btn { font-size: 11px; letter-spacing: 1.5px; }
-.list-btn.active {
-  color: #0cff7f;
-  border-color: #0cff7f;
-  background: #0cff7f11;
-}
-
-.vol-row {
-  display: flex; align-items: center; gap: 8px;
-  margin-top: 10px;
-}
-.vol-label {
-  font-size: 10px; color: #eaeaea66;
-  letter-spacing: 1px;
-}
-.vol-slider {
-  flex: 1;
-  -webkit-appearance: none;
-  appearance: none;
-  background: transparent;
-  height: 12px;
-}
-.vol-slider::-webkit-slider-runnable-track {
-  height: 2px; background: #eaeaea22; border-radius: 1px;
-}
-.vol-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 10px; height: 10px;
-  border-radius: 50%;
-  background: #eaeaea;
-  margin-top: -4px;
-  cursor: pointer;
-}
-.vol-slider:hover::-webkit-slider-thumb { background: #0cff7f; }
-
 .up-next {
   display: grid;
   grid-template-rows: 0fr;
@@ -715,4 +637,78 @@ body {
   border-radius: 3px;
   pointer-events: none;
   white-space: nowrap;
+}
+
+/* ───────── Player · controls (flat) ───────── */
+.player-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  margin-bottom: 10px;
+}
+.ctrls-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.ctrls-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: rgba(255, 255, 255, 0.4);
+}
+.ctrl-icon {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s, text-shadow 0.15s;
+}
+.ctrl-icon:hover { color: #4ade80; text-shadow: 0 0 6px rgba(74, 222, 128, 0.5); }
+.ctrl-icon:disabled { color: rgba(255, 255, 255, 0.2); cursor: not-allowed; text-shadow: none; }
+.ctrl-icon-play {
+  color: #4ade80;
+  font-size: 20px;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.5);
+}
+.ctrl-heart.on { color: #4ade80; text-shadow: 0 0 6px rgba(74, 222, 128, 0.5); }
+.ctrl-list {
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(255, 255, 255, 0.5);
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  padding: 3px 8px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.ctrl-list:hover { color: #4ade80; border-color: rgba(74, 222, 128, 0.3); }
+.ctrl-list.active { color: #4ade80; border-color: rgba(74, 222, 128, 0.4); }
+.ctrl-list:disabled { color: rgba(255, 255, 255, 0.2); cursor: not-allowed; }
+
+.vol-label { font-variant-numeric: tabular-nums; }
+.vol-slider {
+  -webkit-appearance: none;
+  width: 60px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 1px;
+  outline: none;
+  cursor: pointer;
+}
+.vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
 }
