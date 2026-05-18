@@ -1,7 +1,8 @@
 // apps/desktop/renderer/components/player/TrackMeta.jsx
 import React from 'react';
+import Vu from './Vu.jsx';
 
-export default function TrackMeta({ track, isDj }) {
+export default function TrackMeta({ track, isDj, analyser, isPlaying }) {
   return (
     <div className="track-meta-row">
       {track?.cover && !isDj ? (
@@ -9,9 +10,7 @@ export default function TrackMeta({ track, isDj }) {
       ) : (
         <div className="tm-cover tm-cover-empty">{isDj ? '🎙' : '♪'}</div>
       )}
-      <div className="tm-vu" aria-hidden="true">
-        <span></span><span></span><span></span>
-      </div>
+      <Vu analyser={analyser} isPlaying={isPlaying} />
       <div className="tm-text">
         <div className="tm-title">
           {isDj ? 'Claudio speaking…' : (track ? track.name : '(nothing playing)')}

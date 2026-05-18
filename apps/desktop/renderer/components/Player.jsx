@@ -26,6 +26,8 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   const audioCtxRef = useRef(null);
   const gainARef = useRef(null);
   const gainBRef = useRef(null);
+  const analyserARef = useRef(null);
+  const analyserBRef = useRef(null);
   const fadeTimerRef = useRef(null);
 
   function getActive()       { return activeAudio === 'A' ? audioARef.current : audioBRef.current; }
@@ -62,21 +64,29 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     if (audioCtxRef.current) return audioCtxRef.current;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) {
-      console.warn('[player] Web Audio not supported; DJ crossfade disabled');
+      console.warn('[player] Web Audio not supported; DJ crossfade + VU disabled');
       return null;
     }
     const ctx = new Ctx();
     audioCtxRef.current = ctx;
-    const setupGain = (audioEl) => {
+    const setupChain = (audioEl) => {
       const src = ctx.createMediaElementSource(audioEl);
       const gain = ctx.createGain();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.8;
       src.connect(gain);
-      gain.connect(ctx.destination);
-      return gain;
+      gain.connect(analyser);
+      analyser.connect(ctx.destination);
+      return { gain, analyser };
     };
     if (audioARef.current && audioBRef.current) {
-      gainARef.current = setupGain(audioARef.current);
-      gainBRef.current = setupGain(audioBRef.current);
+      const a = setupChain(audioARef.current);
+      const b = setupChain(audioBRef.current);
+      gainARef.current = a.gain;
+      gainBRef.current = b.gain;
+      analyserARef.current = a.analyser;
+      analyserBRef.current = b.analyser;
       // Mirror current volume to the active gain so the level doesn't jump
       // when we switch into DJ mode.
       gainARef.current.gain.value = activeAudio === 'A' ? volume : 0;
@@ -481,6 +491,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
   const current = queue[idx];
   const isDj = !djPlayed && djAudioUrl;
+  const activeAnalyser = activeAudio === 'A' ? analyserARef.current : analyserBRef.current;
 
   return (
     <div className="player">
@@ -493,7 +504,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
       <div className="player-divider"></div>
 
-      <TrackMeta track={current} isDj={isDj} />
+      <TrackMeta track={current} isDj={isDj} analyser={activeAnalyser} isPlaying={isPlaying} />
       <TrackData track={isDj ? null : current} />
 
       <audio
