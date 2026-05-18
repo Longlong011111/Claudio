@@ -25,6 +25,8 @@ function createWindow() {
     backgroundColor: '#00000000',  // fully transparent; renderer paints its own bg
     hasShadow: false,              // 关掉 Windows DWM 给透明窗口加的外圈方框/阴影
     roundedCorners: false,         // Win11: 不画系统 12px 圆角，让 Player 的圆角自己定基调
+    thickFrame: false,             // 关掉 WS_THICKFRAME 的 resize 边框（仍可拖 player-top 区域移动窗口）
+    backgroundMaterial: 'none',    // Win11 22H2+：显式拒绝 DWM 给透明窗加 mica/acrylic 底
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
