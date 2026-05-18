@@ -652,3 +652,21 @@ body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .tm-artist { font-size: 11px; opacity: 0.55; margin-top: 2px; }
+
+/* ───────── Player · TrackData ───────── */
+.track-data {
+  display: flex;
+  gap: 14px;
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 12px;
+  padding-left: 54px; /* 对齐 cover 之后 */
+  min-height: 14px;
+}
+.track-data em {
+  font-style: normal;
+  color: #4ade80;
+  margin-left: 3px;
+}

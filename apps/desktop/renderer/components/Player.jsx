@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ClockHero from './player/ClockHero.jsx';
 import TrackMeta from './player/TrackMeta.jsx';
+import TrackData from './player/TrackData.jsx';
 
 function postEvent(body) {
   fetch(`${window.claudio.serverUrl}/api/play_event`, {
@@ -504,6 +505,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       <div className="player-divider"></div>
 
       <TrackMeta track={current} isDj={isDj} />
+      <TrackData track={isDj ? null : current} />
 
       <audio
         ref={audioARef}
