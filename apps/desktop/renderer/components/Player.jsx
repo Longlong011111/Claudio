@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ClockHero from './player/ClockHero.jsx';
 import TrackMeta from './player/TrackMeta.jsx';
 import TrackData from './player/TrackData.jsx';
+import ProgressBar from './player/ProgressBar.jsx';
 
 function postEvent(body) {
   fetch(`${window.claudio.serverUrl}/api/play_event`, {
@@ -15,13 +16,6 @@ function absoluteUrl(maybeRelative) {
   if (!maybeRelative) return null;
   if (/^https?:/i.test(maybeRelative)) return maybeRelative;
   return `${window.claudio.serverUrl}${maybeRelative}`;
-}
-
-function fmtTime(s) {
-  if (!Number.isFinite(s)) return '0:00';
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${m}:${sec.toString().padStart(2, '0')}`;
 }
 
 export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen' }) {
@@ -428,14 +422,6 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     }
   }
 
-  function seek(e) {
-    const a = getActive();
-    if (!a || !(progress.total > 0)) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const frac = (e.clientX - rect.left) / rect.width;
-    a.currentTime = Math.max(0, Math.min(progress.total, frac * progress.total));
-  }
-
   function jumpTo(targetIdx) {
     if (!djPlayed || targetIdx === idx) return;
     const track = queue[idx];
@@ -524,20 +510,14 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
       {(current || isDj) && (
         <>
-          <div className="progress-row">
-            <span className="time">{fmtTime(progress.current)}</span>
-            <div className="progress-bar" onClick={seek} title="click to seek">
-              <div
-                className="progress-fill"
-                style={{
-                  width: progress.total > 0
-                    ? `${Math.min(100, (progress.current / progress.total) * 100)}%`
-                    : '0%',
-                }}
-              />
-            </div>
-            <span className="time">{fmtTime(progress.total)}</span>
-          </div>
+          <ProgressBar
+            current={progress.current}
+            total={progress.total}
+            onSeek={(t) => {
+              const a = getActive();
+              if (a) a.currentTime = t;
+            }}
+          />
 
           <div className="controls">
             <button

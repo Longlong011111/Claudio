@@ -43,25 +43,6 @@ body {
   text-shadow: 0 0 8px #0cff7f55;
 }
 
-.progress-row {
-  display: flex; align-items: center; gap: 10px;
-  margin-top: 12px;
-}
-.progress-row .time {
-  font-size: 11px; color: #eaeaea88;
-  min-width: 34px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.5px;
-}
-.progress-bar {
-  flex: 1; height: 2px; background: #eaeaea22;
-  border-radius: 1px; overflow: hidden;
-}
-.progress-fill {
-  height: 100%; background: #eaeaea;
-  transition: width 0.3s linear;
-}
-
 .controls {
   display: flex; align-items: center; justify-content: center;
   gap: 6px; margin-top: 10px;
@@ -110,9 +91,6 @@ body {
   border-color: #0cff7f;
   background: #0cff7f11;
 }
-
-.progress-bar { cursor: pointer; }
-.progress-bar:hover .progress-fill { background: #0cff7f; }
 
 .vol-row {
   display: flex; align-items: center; gap: 8px;
@@ -669,4 +647,69 @@ body {
   font-style: normal;
   color: #4ade80;
   margin-left: 3px;
+}
+
+/* ───────── Player · ProgressBar ───────── */
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Courier New', monospace;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 12px;
+}
+.progress-row .time {
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+}
+.progress-bar {
+  flex: 1;
+  height: 14px; /* 视觉条 2px，但热区拉到 14px 方便鼠标点 */
+  position: relative;
+  cursor: pointer;
+  display: flex; align-items: center;
+}
+.progress-bar.disabled { cursor: not-allowed; opacity: 0.4; }
+.progress-bar::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  top: 50%; transform: translateY(-50%);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 1px;
+}
+.progress-fill {
+  position: absolute;
+  left: 0; top: 50%; transform: translateY(-50%);
+  height: 2px;
+  background: #4ade80;
+  border-radius: 1px;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
+  pointer-events: none;
+}
+.progress-knob {
+  position: absolute;
+  top: 50%;
+  width: 8px; height: 8px;
+  transform: translate(-50%, -50%);
+  background: #4ade80;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #4ade80;
+  pointer-events: none;
+}
+.progress-tooltip {
+  position: absolute;
+  bottom: 18px;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(74, 222, 128, 0.3);
+  color: #4ade80;
+  font-family: 'Courier New', monospace;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  pointer-events: none;
+  white-space: nowrap;
 }
