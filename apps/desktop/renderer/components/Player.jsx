@@ -20,7 +20,7 @@ function absoluteUrl(maybeRelative) {
   return `${window.claudio.serverUrl}${maybeRelative}`;
 }
 
-export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen', pinned = false, onTogglePin, onMinimize, lyricsOpen = false, onToggleLyrics }) {
+export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen', pinned = false, onTogglePin, onMinimize, lyricsOpen = false, onToggleLyrics, onLyricsLineChange }) {
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
   const [activeAudio, setActiveAudio] = useState('A');
@@ -550,6 +550,23 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     });
     setHearted(next);
   }
+
+  // 把当前应该展示的歌词文字（或 null）推给 App
+  useEffect(() => {
+    if (!onLyricsLineChange) return;
+    const track = queue[idx];
+    const hasTrack = !!track;
+    const isDjNow = !djPlayed && djAudioUrl;
+    let text;
+    if (!hasTrack) text = null;
+    else if (isDjNow) text = 'Claudio speaking…';
+    else if (lyricsLoading) text = 'loading...';
+    else if (lyrics === null) text = null;
+    else if (lyrics.length === 0) text = '[本曲无歌词]';
+    else if (currentLineIdx < 0) text = lyrics[0]?.text || '...';
+    else text = lyrics[currentLineIdx]?.text || '...';
+    onLyricsLineChange(text);
+  }, [queue, idx, djPlayed, djAudioUrl, lyricsLoading, lyrics, currentLineIdx, onLyricsLineChange]);
 
   const current = queue[idx];
   const isDj = !djPlayed && djAudioUrl;
