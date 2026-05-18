@@ -8,6 +8,9 @@
  */
 export function computeEnergyMean(blob) {
   if (!blob || blob.length === 0) return null;
+  // Float32Array requires both byteOffset and byteLength to be multiples of 4.
+  // A misaligned/truncated blob would otherwise crash /api/chat for the whole queue.
+  if (blob.byteOffset % 4 !== 0 || blob.byteLength % 4 !== 0) return null;
   const f32 = new Float32Array(blob.buffer, blob.byteOffset, blob.byteLength / 4);
   if (f32.length === 0) return null;
   let sum = 0;
@@ -33,7 +36,7 @@ export function decorateWithAudioMeta(queue, tasteDb) {
   const byId = new Map();
   for (const row of rows) {
     byId.set(String(row.song_id), {
-      bpm: row.bpm ? Math.round(row.bpm) : null,
+      bpm: (row.bpm != null && row.bpm > 0) ? Math.round(row.bpm) : null,
       camelot: row.music_key || null,
       energy: computeEnergyMean(row.energy_curve),
     });
