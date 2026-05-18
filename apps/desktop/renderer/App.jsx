@@ -7,7 +7,6 @@ import WelcomeCard from './components/WelcomeCard.jsx';
 export default function App() {
   const [queue, setQueue] = useState([]);
   const [djAudioUrl, setDjAudioUrl] = useState(null);
-  const [now, setNow] = useState(new Date());
   const [showLogin, setShowLogin] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [mode, setMode] = useState('listen');
@@ -22,11 +21,6 @@ export default function App() {
     setPinned(next);
     window.claudio.window?.setAlwaysOnTop(next);
   }
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   useEffect(() => {
     fetch(`${window.claudio.serverUrl}/api/prefs`)
@@ -139,8 +133,6 @@ export default function App() {
               >×</button>
             </div>
           </header>
-
-          <div className="clock">{now.toLocaleTimeString('en-GB', { hour12: false })}</div>
 
           <Player
             queue={queue}
