@@ -411,12 +411,11 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   function togglePlay() {
     const a = getActive();
     if (!a) return;
-    // 第一次 togglePlay = 用户手势，确保 Web Audio 启动（Listen + DJ 都需要）。
-    // 这样 AnalyserNode 才能在 Listen 模式下也读到音频流。
-    ensureWebAudio();
-    // Chromium suspends new AudioContext until first user gesture; resume it
-    // here on click so the GainNode chain (which intercepts ALL audio) actually
-    // outputs sound. Without this, audio.play() succeeds but you hear silence.
+    // 不在这里调用 ensureWebAudio —— Chromium 在 createMediaElementSource 之后
+    // 重赋 audio.src 会导致 source 跟新音频流断开，第二首歌静音。
+    // Listen 模式保持走原生 audio.volume 路径；Web Audio 只在 DJ crossfade
+    // 时才 lazy 初始化（同一 audio 元素只赋一次 src）。
+    // 代价：Listen 模式下 VU 只能 CSS 装饰跳，进 DJ 模式后才接 AnalyserNode。
     const ctx = audioCtxRef.current;
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch((err) => console.warn('[player] audioCtx resume failed:', err));
