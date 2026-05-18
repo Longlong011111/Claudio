@@ -75,10 +75,16 @@ export function registerChat(app, db, opts = {}) {
       return res.status(400).json({ error: 'missing_text' });
     }
 
+    // ───── timing 埋点：每个阶段记 ms，最后输出一行 JSON ─────
+    const timing = { autoplay };
+    const t0 = Date.now();
+    const mark = (key, since) => { timing[key] = Date.now() - since; };
+
     // Don't stamp the conversation log for autoplay — it's a system trigger,
     // not the user talking; logging it would pollute the LLM's history.
     if (!autoplay) insertConv.run(Date.now(), 'user', text, null);
 
+    const tSql = Date.now();
     const history = loadHistory.all().reverse();
     const plays   = loadPlays.all().reverse();
 
@@ -95,10 +101,12 @@ export function registerChat(app, db, opts = {}) {
       try { profileSummary = loadProfileSummary(tasteDb); }
       catch (err) { console.warn('[chat] profile_summary failed:', err?.message); }
     }
+    mark('sql_profile_ms', tSql);
 
     // Recall pool: autoplay only.
     let inspirationPool = null;
     if (autoplay) {
+      const tRecall = Date.now();
       const seeds = pickSeeds(db);
       if (seeds.length) {
         // Stricter than the queue dedupe below: a skip is excluded from the
@@ -112,6 +120,7 @@ export function registerChat(app, db, opts = {}) {
           console.warn('[chat] recall failed:', err?.message);
         }
       }
+      mark('recall_ms', tRecall);
     }
 
     const prompt = buildPrompt({
@@ -122,14 +131,17 @@ export function registerChat(app, db, opts = {}) {
       mode,
       djTalkEvery,
     });
+    timing.prompt_chars = prompt.length;
 
     let brainOut;
+    const tBrain = Date.now();
     try {
       brainOut = await brainGenerate(prompt, { timeoutMs: 120000 });
     } catch (err) {
       console.error('[chat] brain_failed:', err?.stack || err);
       return res.status(500).json({ error: 'brain_failed', detail: String(err) });
     }
+    mark('brain_ms', tBrain);
 
     insertConv.run(Date.now(), 'assistant', brainOut.say ?? '', 'claude_code');
 
@@ -140,7 +152,9 @@ export function registerChat(app, db, opts = {}) {
           .map((p) => String(p.song_id)))
       : null;
 
+    const tNcm = Date.now();
     const queue = [];
+    timing.play_picks = (brainOut.play ?? []).length;
     for (const item of brainOut.play ?? []) {
       if (!item?.query) continue;
       const songs = await search(item.query).catch(() => []);
@@ -163,6 +177,7 @@ export function registerChat(app, db, opts = {}) {
         query:   item.query,
       });
     }
+    mark('ncm_ms', tNcm);
 
     // Build pool_order map from inspirationPool so unknown candidates rank deterministically.
     let poolOrder;
@@ -188,7 +203,9 @@ export function registerChat(app, db, opts = {}) {
       : [];
     const candidateIds = [...queueIds, ...poolIds];
 
+    const tRank = Date.now();
     const ranked = await rerank(candidateIds, rerankOpts);
+    mark('rerank_ms', tRank);
 
     // If DJ scoring fired (ranked rows have reason='dj transition'), rebuild
     // the queue from the top-K of ranked. Otherwise fall through to applyRank.
@@ -208,13 +225,18 @@ export function registerChat(app, db, opts = {}) {
     let dj_audio_url = null;
     const sayText = brainOut.say?.trim();
     if (sayText) {
+      const tTts = Date.now();
       try {
         const { hash } = await synthTts(sayText);
         dj_audio_url = `/tts/${hash}.mp3`;
       } catch (err) {
         console.error('[chat] tts_synth_failed:', err?.message || err);
       }
+      mark('tts_ms', tTts);
     }
+
+    timing.total_ms = Date.now() - t0;
+    console.error('[chat-timing]', JSON.stringify(timing));
 
     res.json({
       say:    brainOut.say ?? '',
