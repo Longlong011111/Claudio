@@ -10,29 +10,8 @@ body {
   line-height: 1.4;
 }
 
-.app { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 8px; background: #0a0a0a; }
+.app { display: flex; flex-direction: column; height: 100vh; padding: 0; gap: 6px; background: #0a0a0a; }
 .app.welcome-transparent { background: transparent; }
-
-.topbar {
-  display: flex; justify-content: space-between; align-items: center;
-  border-bottom: 1px solid #0cff7f66; padding-bottom: 6px;
-  -webkit-app-region: drag;
-}
-.topbar .brand { display: flex; align-items: center; gap: 8px; }
-.logo { font-weight: 700; letter-spacing: 3px; }
-.on-air { font-size: 11px; }
-
-.win-controls { display: flex; gap: 2px; -webkit-app-region: no-drag; }
-.win-btn {
-  background: none; border: none; color: #0cff7faa;
-  font-family: inherit; font-size: 14px; line-height: 1;
-  width: 24px; height: 22px; cursor: pointer; padding: 0;
-}
-.win-btn:hover { color: #0cff7f; background: #0cff7f22; }
-.win-btn-close:hover { color: #ff5555; background: #ff555533; }
-.win-btn-pin { font-size: 12px; filter: grayscale(1) opacity(0.5); }
-.win-btn-pin:hover { filter: grayscale(0.5) opacity(0.85); background: #0cff7f11; }
-.win-btn-pin.active { filter: none; background: #0cff7f22; }
 
 .clock {
   text-align: center;
@@ -407,10 +386,10 @@ body {
 }
 .clock-digits {
   font-family: 'Press Start 2P', monospace;
-  font-size: 44px;
+  font-size: 50px;
   line-height: 1;
   color: #f0f4f0;
-  letter-spacing: 4px;
+  letter-spacing: 5px;
   text-shadow:
     0 0 8px rgba(74, 222, 128, 0.4),
     0 0 16px rgba(74, 222, 128, 0.25);
@@ -453,8 +432,8 @@ body {
   background: #0a100c;
   border: 1px solid rgba(74, 222, 128, 0.18);
   border-radius: 14px;
-  padding: 18px 16px 12px;
-  margin: 14px 12px;
+  padding: 14px 22px 16px;
+  margin: 16px 14px 12px;
   color: #d4d8d4;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1.2px);
   background-size: 11px 11px;
@@ -464,7 +443,7 @@ body {
     0 0 80px rgba(74, 222, 128, 0.08);
 }
 
-/* top status row */
+/* top status row + drag handle */
 .player-top {
   display: flex;
   justify-content: space-between;
@@ -474,12 +453,38 @@ body {
   letter-spacing: 2px;
   color: rgba(255, 255, 255, 0.4);
   margin-bottom: 4px;
+  -webkit-app-region: drag;
 }
 .player-top .brand {
   color: #4ade80;
   font-weight: 600;
   text-shadow: 0 0 6px rgba(74, 222, 128, 0.4);
 }
+.player-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  -webkit-app-region: no-drag;
+}
+.player-top-mode {
+  margin-right: 2px;
+}
+.win-icon {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  font-family: 'Segoe UI Symbol', 'Courier New', monospace;
+  font-variant-emoji: text;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  transition: color 0.15s, text-shadow 0.15s;
+}
+.win-icon:hover { color: #4ade80; text-shadow: 0 0 6px rgba(74, 222, 128, 0.5); }
+.win-icon.on { color: #4ade80; text-shadow: 0 0 6px rgba(74, 222, 128, 0.5); }
 
 /* footer row */
 .player-foot {

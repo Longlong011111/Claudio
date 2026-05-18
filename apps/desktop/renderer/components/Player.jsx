@@ -18,7 +18,7 @@ function absoluteUrl(maybeRelative) {
   return `${window.claudio.serverUrl}${maybeRelative}`;
 }
 
-export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen' }) {
+export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen', pinned = false, onTogglePin, onMinimize }) {
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
   const [activeAudio, setActiveAudio] = useState('A');
@@ -496,7 +496,21 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     <div className="player">
       <div className="player-top">
         <span className="brand">CLAUDIO · CH 01</span>
-        <span>{mode === 'dj' ? 'DJ MODE' : 'LISTEN MODE'}</span>
+        <div className="player-top-right">
+          <span className="player-top-mode">{mode === 'dj' ? 'DJ MODE' : 'LISTEN MODE'}</span>
+          <button
+            type="button"
+            className={`win-icon ${pinned ? 'on' : ''}`}
+            title={pinned ? 'unpin' : 'pin on top'}
+            onClick={onTogglePin}
+          >{'⇧︎'}</button>
+          <button
+            type="button"
+            className="win-icon"
+            title="minimize"
+            onClick={onMinimize}
+          >{'─'}</button>
+        </div>
       </div>
 
       <ClockHero isPlaying={isPlaying} />

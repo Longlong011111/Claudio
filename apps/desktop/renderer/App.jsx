@@ -105,40 +105,14 @@ export default function App() {
         />
       ) : (
         <>
-          <header className="topbar">
-            <div className="brand">
-              <span className="logo">CLAUDIO</span>
-              <span className="on-air">● ON AIR</span>
-            </div>
-            <div className="win-controls">
-              <button
-                className={`win-btn win-btn-pin ${pinned ? 'active' : ''}`}
-                title={pinned ? 'unpin (stop floating on top)' : 'pin on top'}
-                onClick={togglePin}
-              >📌</button>
-              <button
-                className="win-btn"
-                title="minimize"
-                onClick={() => window.claudio.window?.minimize()}
-              >—</button>
-              <button
-                className="win-btn"
-                title="maximize / restore"
-                onClick={() => window.claudio.window?.toggleMaximize()}
-              >▢</button>
-              <button
-                className="win-btn win-btn-close"
-                title="close"
-                onClick={() => window.claudio.window?.close()}
-              >×</button>
-            </div>
-          </header>
-
           <Player
             queue={queue}
             djAudioUrl={djAudioUrl}
             onAutoplayRequest={requestAutoplay}
             mode={mode}
+            pinned={pinned}
+            onTogglePin={togglePin}
+            onMinimize={() => window.claudio.window?.minimize()}
           />
 
           <Chat
