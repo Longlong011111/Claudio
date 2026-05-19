@@ -33,6 +33,13 @@ let nodeProc = null;
 /** @type {import('child_process').ChildProcess|null} */
 let pyProc = null;
 
+// 节点服务死了之后自动重启，最多 5 次，每次间隔 2s。
+// 防止服务一旦崩溃整个 app 进入"长得像在跑但所有 API 都 404"的鬼态。
+let nodeRestartCount = 0;
+const NODE_RESTART_MAX = 5;
+const NODE_RESTART_DELAY_MS = 2000;
+let appQuitting = false;
+
 function startNode() {
   if (nodeProc) return nodeProc;
   if (!fs.existsSync(path.join(NODE_SERVER_CWD, NODE_SERVER_ENTRY))) {
@@ -52,6 +59,15 @@ function startNode() {
   child.on('exit', (code, signal) => {
     console.log(`[services] node exited code=${code} signal=${signal}`);
     nodeProc = null;
+    if (appQuitting) return;
+    if (code === 0) { nodeRestartCount = 0; return; }
+    if (nodeRestartCount >= NODE_RESTART_MAX) {
+      console.error(`[services] node crashed ${nodeRestartCount}× — giving up. Check apps/server logs above.`);
+      return;
+    }
+    nodeRestartCount += 1;
+    console.warn(`[services] node crashed — auto-restarting in ${NODE_RESTART_DELAY_MS}ms (attempt ${nodeRestartCount}/${NODE_RESTART_MAX})`);
+    setTimeout(startNode, NODE_RESTART_DELAY_MS);
   });
   nodeProc = child;
   return child;
@@ -87,6 +103,7 @@ function startAll() {
 }
 
 function stopAll() {
+  appQuitting = true; // 防止自动重启 race condition
   for (const proc of [pyProc, nodeProc]) {
     if (!proc || proc.killed) continue;
     try {
