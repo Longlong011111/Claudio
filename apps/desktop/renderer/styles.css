@@ -947,3 +947,27 @@ body {
 .clock-hero {
   -webkit-app-region: drag;
 }
+
+/* ───────── Mouse-follow spotlight（复用 welcome 屏同款方案） ─────────
+   原理：panel 上有一层 ::before pseudo，画密集绿点，用 radial-gradient
+   mask 只在鼠标周围 110px 内可见。Player/Chat 各自维护 --mx/--my CSS var
+   通过 mousemove 实时更新（见 Player.jsx / Chat.jsx 内的 spotlight effect）。
+*/
+.player, .chat {
+  --mx: -200px;
+  --my: -200px;
+}
+.player::before, .chat::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: inherit;
+  background-image: radial-gradient(circle at 1px 1px, rgba(92, 226, 154, 0.6) 1px, transparent 0);
+  background-size: 11px 11px;
+  -webkit-mask: radial-gradient(circle 110px at var(--mx) var(--my), black 0%, transparent 75%);
+          mask: radial-gradient(circle 110px at var(--mx) var(--my), black 0%, transparent 75%);
+}
+/* 确保 panel 内的真实子元素 layer 在 spotlight 之上 */
+.player > *, .chat > * { position: relative; z-index: 1; }

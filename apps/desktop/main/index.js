@@ -59,6 +59,13 @@ ipcMain.on('window:close', () => { mainWindow?.close(); });
 ipcMain.on('window:set-always-on-top', (_e, flag) => {
   mainWindow?.setAlwaysOnTop(!!flag);
 });
+// 增/缩窗口高度（用于 lyrics 展开时不挤压 Chat）。最大化态下不动。
+ipcMain.on('window:resize-by', (_e, deltaHeight) => {
+  if (!mainWindow || mainWindow.isMaximized()) return;
+  const b = mainWindow.getBounds();
+  const newHeight = Math.max(480, b.height + (Number(deltaHeight) || 0));
+  mainWindow.setBounds({ x: b.x, y: b.y, width: b.width, height: newHeight }, true);
+});
 ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false);
 
 app.whenReady().then(() => {

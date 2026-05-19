@@ -23,6 +23,7 @@ function absoluteUrl(maybeRelative) {
 export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'listen', pinned = false, onTogglePin, onMinimize, lyricsOpen = false, onToggleLyrics, onLyricsLineChange }) {
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
+  const playerRef = useRef(null);
   const [activeAudio, setActiveAudio] = useState('A');
   // Web Audio API for sample-accurate fades (DJ mode only).
   const audioCtxRef = useRef(null);
@@ -219,6 +220,27 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       });
     return () => { ctl.abort(); };
   }, [idx, queue, djPlayed, djAudioUrl]);
+
+  // 鼠标 spotlight：在 .player div 上设 --mx/--my，让 ::before pseudo 跟着画绿点
+  useEffect(() => {
+    const el = playerRef.current;
+    if (!el) return;
+    const onMove = (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    };
+    const onLeave = () => {
+      el.style.setProperty('--mx', '-200px');
+      el.style.setProperty('--my', '-200px');
+    };
+    el.addEventListener('mousemove', onMove);
+    el.addEventListener('mouseleave', onLeave);
+    return () => {
+      el.removeEventListener('mousemove', onMove);
+      el.removeEventListener('mouseleave', onLeave);
+    };
+  }, []);
 
   // 音量：优先走 GainNode（Web Audio），回退到 audio.volume。
   useEffect(() => {
@@ -573,7 +595,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   const activeAnalyser = activeAudio === 'A' ? analyserARef.current : analyserBRef.current;
 
   return (
-    <div className="player">
+    <div className="player" ref={playerRef}>
       <div className="player-top">
         <span className="brand">CLAUDIO · CH 01</span>
         <div className="player-top-right">

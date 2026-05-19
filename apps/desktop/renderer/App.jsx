@@ -25,6 +25,17 @@ export default function App() {
     window.claudio.window?.setAlwaysOnTop(next);
   }
 
+  // 必须跟 styles.css 的 .app.lyrics-open gap 保持一致。
+  // 切换时同时增/减窗口高度，让 Chat 不被挤压而是"下弹"。
+  const LYRICS_GAP_PX = 52;
+  function toggleLyrics() {
+    setLyricsOpen((prev) => {
+      const next = !prev;
+      window.claudio.window?.resizeBy(next ? LYRICS_GAP_PX : -LYRICS_GAP_PX);
+      return next;
+    });
+  }
+
   useEffect(() => {
     fetch(`${window.claudio.serverUrl}/api/prefs`)
       .then((r) => r.ok ? r.json() : {})
@@ -117,7 +128,7 @@ export default function App() {
             onTogglePin={togglePin}
             onMinimize={() => window.claudio.window?.minimize()}
             lyricsOpen={lyricsOpen}
-            onToggleLyrics={() => setLyricsOpen((v) => !v)}
+            onToggleLyrics={toggleLyrics}
             onLyricsLineChange={setLyricLineText}
           />
 

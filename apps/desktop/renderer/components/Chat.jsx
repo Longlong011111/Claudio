@@ -11,6 +11,7 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
   const wsRef = useRef(null);
   const messagesEndRef = useRef(null);
   const reconnectTimer = useRef(null);
+  const chatPanelRef = useRef(null);
 
   useEffect(() => {
     function connect() {
@@ -47,6 +48,27 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
+  }, []);
+
+  // 鼠标 spotlight：在 .chat div 上设 --mx/--my，让 ::before pseudo 跟着画绿点
+  useEffect(() => {
+    const el = chatPanelRef.current;
+    if (!el) return;
+    const onMove = (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    };
+    const onLeave = () => {
+      el.style.setProperty('--mx', '-200px');
+      el.style.setProperty('--my', '-200px');
+    };
+    el.addEventListener('mousemove', onMove);
+    el.addEventListener('mouseleave', onLeave);
+    return () => {
+      el.removeEventListener('mousemove', onMove);
+      el.removeEventListener('mouseleave', onLeave);
+    };
   }, []);
 
   function pushSystem(text) {
@@ -96,7 +118,7 @@ const Chat = forwardRef(function Chat({ onResponse }, ref) {
   }
 
   return (
-    <div className="chat">
+    <div className="chat" ref={chatPanelRef}>
       <div className="messages">
         {messages.map((m, i) => (
           <Message key={i} role={m.role} text={m.text} ts={m.ts} now={now} />
