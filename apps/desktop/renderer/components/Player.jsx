@@ -204,13 +204,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     const ctl = new AbortController();
     lyricsAbortRef.current = ctl;
     fetch(`${window.claudio.serverUrl}/api/lyric/${encodeURIComponent(track.song_id)}`, { signal: ctl.signal })
-      .then(async (r) => {
-        console.log('[lyric-fetch] song_id=%s status=%s ok=%s', track.song_id, r.status, r.ok);
-        if (!r.ok) return { hasLrc: false, lyrics: [] };
-        const data = await r.json();
-        console.log('[lyric-fetch] song_id=%s hasLrc=%s count=%d', track.song_id, data.hasLrc, (data.lyrics || []).length);
-        return data;
-      })
+      .then((r) => r.ok ? r.json() : { hasLrc: false, lyrics: [] })
       .then((data) => {
         if (ctl.signal.aborted) return;
         const arr = data.hasLrc ? (data.lyrics || []) : [];
@@ -220,7 +214,6 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       })
       .catch((err) => {
         if (err?.name === 'AbortError') return;
-        console.warn('[lyric-fetch] error for song_id=%s:', track.song_id, err);
         setLyrics([]);
         lyricsRef.current = [];
         setLyricsLoading(false);
