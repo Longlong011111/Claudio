@@ -93,6 +93,36 @@ def test_instrumental_when_no_lyric(taste_db):
     assert lang == "instrumental"
 
 
+def test_fetch_lyric_parses_real_route_shape():
+    """The Node /api/lyric/:id route returns {hasLrc, lyrics:[{ts_ms,text}]}.
+    fetch_lyric must extract text from the 'lyrics' list, not just legacy keys."""
+    fake_response = {
+        "hasLrc": True,
+        "lyrics": [
+            {"ts_ms": 100, "text": "hello world"},
+            {"ts_ms": 200, "text": "this is a song"},
+        ],
+    }
+    with patch.object(el, "http_get_json", return_value=fake_response):
+        out = el.fetch_lyric("123")
+    assert "hello world" in out
+    assert "this is a song" in out
+
+
+def test_fetch_lyric_returns_empty_when_no_lyrics():
+    """No data, empty lyrics list, or no recognized keys → ''."""
+    with patch.object(el, "http_get_json", return_value=None):
+        assert el.fetch_lyric("1") == ""
+    with patch.object(el, "http_get_json", return_value={"hasLrc": False, "lyrics": []}):
+        assert el.fetch_lyric("2") == ""
+
+
+def test_fetch_lyric_falls_back_to_legacy_raw_lrc():
+    """If 'lyrics' is absent but legacy 'raw_lrc' present, use it."""
+    with patch.object(el, "http_get_json", return_value={"raw_lrc": "legacy text here"}):
+        assert el.fetch_lyric("3") == "legacy text here"
+
+
 def test_missing_publishtime_yields_null_year(taste_db):
     record = {"id": 444, "name": "X", "ar": [{"name": "Y"}], "al": {"publishTime": 0}, "dt": 100000}
     with patch.object(el, "fetch_lyric", return_value=""):

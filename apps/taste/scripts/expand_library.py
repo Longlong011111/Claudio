@@ -67,10 +67,18 @@ def http_get_json(url: str, timeout: int = 15) -> dict | None:
 
 
 def fetch_lyric(song_id: str, ncm_base: str = DEFAULT_NCM_BASE) -> str:
-    """Pull raw LRC text from the Node /api/lyric/:song_id endpoint."""
+    """Pull lyric text from the Node /api/lyric/:song_id endpoint.
+
+    The route returns {hasLrc: bool, lyrics: [{ts_ms, text}, ...]} — we join the
+    text lines into a single string. Legacy keys raw_lrc / lyric are also tried
+    in case the route shape ever rolls back. Returns "" on any failure / no lyrics
+    (classify_language then maps that to 'instrumental')."""
     data = http_get_json(f"{ncm_base}/api/lyric/{song_id}", timeout=10)
     if not data:
         return ""
+    lyrics = data.get("lyrics")
+    if isinstance(lyrics, list) and lyrics:
+        return "\n".join(line.get("text", "") for line in lyrics if isinstance(line, dict))
     return data.get("raw_lrc") or data.get("lyric") or ""
 
 
