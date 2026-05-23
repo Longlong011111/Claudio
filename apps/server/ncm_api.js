@@ -136,6 +136,7 @@ export async function artistRecentSongs(artistId, limit = 5) {
  * Search artists by name (cloudsearch type=100). Used for name→id resolution.
  */
 export async function searchArtist(keywords, limit = 3) {
+  if (typeof _search !== 'function') return [];
   const r = await _search({ keywords, type: 100, limit, cookie: currentCookie });
   return r?.body?.result?.artists ?? [];
 }

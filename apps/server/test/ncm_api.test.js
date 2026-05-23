@@ -5,7 +5,6 @@ const songUrlMock = vi.fn();
 const likeMock = vi.fn();
 const simiSongMock = vi.fn();
 const lyricMock = vi.fn();
-// NEW
 const personalFmMock = vi.fn();
 const recommendSongsMock = vi.fn();
 const simiArtistMock = vi.fn();
@@ -176,6 +175,13 @@ describe('ncm_api.dailyRecommendSongs', () => {
     });
     const out = await dailyRecommendSongs();
     expect(out).toEqual([{ id: 11 }, { id: 12 }]);
+  });
+
+  it('forwards cookie', async () => {
+    setCookie('COOKIE=xyz');
+    recommendSongsMock.mockResolvedValueOnce({ body: { data: { dailySongs: [] } } });
+    await dailyRecommendSongs();
+    expect(recommendSongsMock).toHaveBeenCalledWith(expect.objectContaining({ cookie: 'COOKIE=xyz' }));
   });
 });
 
