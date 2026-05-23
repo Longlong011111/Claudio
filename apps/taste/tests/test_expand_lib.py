@@ -72,3 +72,54 @@ def test_invalid_lyric_dim_raises():
     bad = np.zeros(512, dtype=np.float32)
     with pytest.raises(ValueError, match="lyric_vec"):
         compute_feat_vec(language="en", year=2020, lyric_vec=bad)
+
+
+def test_build_features_uses_compute_feat_vec_identically(tmp_path):
+    """build_features.main() must produce vectors equal to compute_feat_vec output."""
+    import sqlite3
+    import build_features as bf
+
+    taste_db = tmp_path / "taste.db"
+    con = sqlite3.connect(taste_db)
+    con.execute("""
+        CREATE TABLE tracks (
+            song_id TEXT PRIMARY KEY,
+            language TEXT,
+            year INTEGER,
+            lyric_vec BLOB,
+            feat_vec BLOB
+        )
+    """)
+    # Two known rows: one with lyric_vec, one without.
+    lyric = np.full(LYRIC_DIM, 0.05, dtype=np.float32)
+    con.execute("INSERT INTO tracks (song_id, language, year, lyric_vec) VALUES (?, ?, ?, ?)",
+                ("with_lyric", "en", 2020, lyric.tobytes()))
+    con.execute("INSERT INTO tracks (song_id, language, year, lyric_vec) VALUES (?, ?, ?, NULL)",
+                ("no_lyric", "en", 2020))
+    con.commit(); con.close()
+
+    # Run build_features against the temp db
+    import sys as _sys, argparse
+    _argv = _sys.argv
+    _sys.argv = ["build_features.py",
+                 "--taste-db", str(taste_db),
+                 "--vocab-out", str(tmp_path / "vocab.json")]
+    try:
+        bf.main()
+    finally:
+        _sys.argv = _argv
+
+    # Read back what build_features wrote
+    con = sqlite3.connect(taste_db)
+    a_blob = con.execute("SELECT feat_vec FROM tracks WHERE song_id='with_lyric'").fetchone()[0]
+    b_blob = con.execute("SELECT feat_vec FROM tracks WHERE song_id='no_lyric'").fetchone()[0]
+    con.close()
+
+    a_actual = np.frombuffer(a_blob, dtype=np.float32)
+    b_actual = np.frombuffer(b_blob, dtype=np.float32)
+
+    a_expected = compute_feat_vec("en", 2020, lyric)
+    b_expected = compute_feat_vec("en", 2020, None)
+
+    assert np.allclose(a_actual, a_expected, atol=1e-7)
+    assert np.allclose(b_actual, b_expected, atol=1e-7)
