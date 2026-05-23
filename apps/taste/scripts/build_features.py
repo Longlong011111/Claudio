@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from expand_lib import (
-    LANG_VOCAB, ERA_BUCKETS, ERA_LABELS,
+    LANG_VOCAB, ERA_LABELS,
     LANG_DIM, ERA_DIM, LYRIC_DIM, FEAT_DIM,
     compute_feat_vec,
 )
@@ -76,7 +76,7 @@ def main() -> None:
                 )
 
                 # Maintain the same stats counters for the printout
-                if r["language"] is None:
+                if not r["language"]:
                     stats["lang_missing"] += 1
                 elif r["language"] == "other":
                     stats["lang_other"] += 1

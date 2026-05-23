@@ -99,7 +99,7 @@ def test_build_features_uses_compute_feat_vec_identically(tmp_path):
     con.commit(); con.close()
 
     # Run build_features against the temp db
-    import sys as _sys, argparse
+    import sys as _sys
     _argv = _sys.argv
     _sys.argv = ["build_features.py",
                  "--taste-db", str(taste_db),
