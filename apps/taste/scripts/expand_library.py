@@ -159,6 +159,7 @@ def ping_rank_reload(rank_base: str = DEFAULT_RANK_BASE) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--taste-db", default=DEFAULT_TASTE_DB)
+    ap.add_argument("--state-db", default=str(ROOT / "data" / "state.db"))
     ap.add_argument("--ncm-base", default=DEFAULT_NCM_BASE)
     ap.add_argument("--rank-base", default=DEFAULT_RANK_BASE)
     ap.add_argument("--source", choices=["all", "simi_artist", "daily", "personal_fm"], default="all")
@@ -178,7 +179,11 @@ def main() -> int:
     # Per-source dispatch — fetchers added in tasks 8 and 9.
     if args.source in ("all", "simi_artist"):
         total_added += fetch_simi_artist_pool(
-            args.taste_db, args.ncm_base, args.quota_top, args.quota_recent,
+            args.taste_db,
+            args.ncm_base,
+            top_quota=args.quota_top,
+            recent_quota=args.quota_recent,
+            state_db=args.state_db,
         )
 
     if args.source in ("all", "daily"):
