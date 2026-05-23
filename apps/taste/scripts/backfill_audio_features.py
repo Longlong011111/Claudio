@@ -26,10 +26,14 @@ _DEFAULT_UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
 )
 
+# Bypass system proxy (Clash/VPN at 127.0.0.1:7897 etc). Localhost calls die
+# through HTTP proxies (502), and NCM CDN works fine direct from Chinese ISPs.
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 
 def _open_with_ua(url: str, timeout: int):
     req = urllib.request.Request(url, headers={"User-Agent": _DEFAULT_UA})
-    return urllib.request.urlopen(req, timeout=timeout)
+    return _NO_PROXY_OPENER.open(req, timeout=timeout)
 
 
 def resolve_ncm_url(song_id: str, ncm_base: str = "http://127.0.0.1:8080") -> str | None:
