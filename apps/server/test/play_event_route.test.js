@@ -1,8 +1,22 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import Database from 'better-sqlite3';
-import { createApp } from '../index.js';
-import { registerPlayEvent } from '../play_event_route.js';
+
+vi.mock('../ncm_api.js', () => ({
+  like: vi.fn(async () => true),
+  getCookie: vi.fn(() => ''),
+  setCookie: vi.fn(),
+  search: vi.fn(),
+  songUrl: vi.fn(),
+}));
+vi.mock('../taste_rank.js', () => ({
+  rerank: vi.fn(async () => null),
+  applyRank: vi.fn((q) => q),
+  rebuild: vi.fn(async () => null),
+}));
+
+const { createApp } = await import('../index.js');
+const { registerPlayEvent } = await import('../play_event_route.js');
 
 function buildApp() {
   const db = new Database(':memory:');
@@ -58,5 +72,22 @@ describe('POST /api/play_event', () => {
     const row = db.prepare('SELECT * FROM plays').get();
     expect(row.duration_played_ms).toBeNull();
     expect(row.context_json).toBeNull();
+  });
+
+  it('heart status: 404 when song has never been hearted', async () => {
+    const { app } = buildApp();
+    const r = await request(app).get('/api/heart/status').query({ song_id: 'never' });
+    expect(r.status).toBe(200);
+    expect(r.body.hearted).toBe(false);
+  });
+
+  it('heart status: reflects the latest heart/unheart event', async () => {
+    const { app } = buildApp();
+    await request(app).post('/api/play_event').send({ song_id: 'foo', action: 'heart' });
+    let r = await request(app).get('/api/heart/status').query({ song_id: 'foo' });
+    expect(r.body.hearted).toBe(true);
+    await request(app).post('/api/play_event').send({ song_id: 'foo', action: 'unheart' });
+    r = await request(app).get('/api/heart/status').query({ song_id: 'foo' });
+    expect(r.body.hearted).toBe(false);
   });
 });

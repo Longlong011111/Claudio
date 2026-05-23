@@ -1,8 +1,10 @@
 import { rebuild as rebuildProfile } from './taste_rank.js';
+import { like as ncmLike, getCookie } from './ncm_api.js';
 
 const ALLOWED_ACTIONS = new Set(['start', 'finish', 'skip', 'heart', 'unheart', 'replay']);
 // Only strong-signal events count toward the rebuild threshold.
 const COUNTED_ACTIONS = new Set(['finish', 'heart', 'unheart']);
+const HEART_ACTIONS = new Set(['heart', 'unheart']);
 const REBUILD_EVERY = Number(process.env.CLAUDIO_PROFILE_REBUILD_EVERY ?? 20);
 
 /**
@@ -35,6 +37,30 @@ export function registerPlayEvent(app, db) {
     }
   }
 
+  async function syncHeartToNcm(songId, action) {
+    if (!HEART_ACTIONS.has(action)) return;
+    if (!getCookie()) return;   // not logged in yet; local heart still fires
+    try {
+      await ncmLike(songId, action === 'heart');
+      console.log(`[heart] synced to NCM: ${action} ${songId}`);
+    } catch (err) {
+      console.warn(`[heart] ncm sync failed (${action} ${songId}):`, err?.message || err);
+    }
+  }
+
+  const heartStatus = db.prepare(`
+    SELECT action FROM plays
+    WHERE song_id = ? AND action IN ('heart', 'unheart')
+    ORDER BY ts DESC LIMIT 1
+  `);
+
+  app.get('/api/heart/status', (req, res) => {
+    const songId = req.query.song_id;
+    if (!songId) return res.status(400).json({ error: 'missing_song_id' });
+    const row = heartStatus.get(String(songId));
+    res.json({ hearted: row?.action === 'heart' });
+  });
+
   app.post('/api/play_event', (req, res) => {
     const { song_id, action, duration_played_ms, duration_total_ms, source, context } = req.body ?? {};
     if (song_id == null || !action) {
@@ -53,7 +79,9 @@ export function registerPlayEvent(app, db) {
       context ? JSON.stringify(context) : null,
     );
     res.json({ ok: true });
-    // Fire-and-forget — don't block the response on a 2-3s python rebuild.
+    // Fire-and-forget — don't block the response on a 2-3s python rebuild
+    // or a network roundtrip to NCM.
     maybeRebuild(action);
+    syncHeartToNcm(String(song_id), action);
   });
 }
