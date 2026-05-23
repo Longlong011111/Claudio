@@ -113,7 +113,7 @@ def ingest_song(taste_db: str, ncm_base: str, song_record: dict) -> bool:
     album_obj = song_record.get("al") or song_record.get("album") or {}
     album  = album_obj.get("name") or ""
     duration_ms = song_record.get("dt") or song_record.get("duration") or None
-    year   = year_from_publish_time(album_obj.get("publishTime"))
+    year   = year_from_publish_time(album_obj.get("publishTime") or song_record.get("publishTime"))
 
     lyric_text = fetch_lyric(song_id, ncm_base) or ""
     language = classify_language(name, artist, lyric_text)
@@ -314,14 +314,59 @@ def fetch_simi_artist_pool(
     return added
 
 
-def fetch_daily_recommend(*args, **kwargs) -> int:
-    log("fetch_daily_recommend: not yet implemented (Task 9)")
-    return 0
+def fetch_daily_recommend(taste_db: str, ncm_base: str, quota: int = 200) -> int:
+    """One call to /api/ncm/recommend_songs returns ~25 NCM-curated songs.
+
+    Re-runs on subsequent days pull a fresh ~25; this script just ingests
+    everything returned up to `quota`. NCM refreshes the list daily.
+    """
+    resp = http_get_json(f"{ncm_base}/api/ncm/recommend_songs", timeout=20)
+    if not resp:
+        log("fetch_daily_recommend: no response (likely not logged in)")
+        return 0
+    songs = resp.get("songs", [])
+    log(f"fetch_daily_recommend: {len(songs)} songs returned, quota {quota}")
+    added = 0
+    for s in songs:
+        if added >= quota:
+            break
+        if ingest_song(taste_db, ncm_base, s):
+            added += 1
+        time.sleep(1.0)
+    log(f"fetch_daily_recommend done: {added} added")
+    return added
 
 
-def fetch_personal_fm(*args, **kwargs) -> int:
-    log("fetch_personal_fm: not yet implemented (Task 9)")
-    return 0
+def fetch_personal_fm(taste_db: str, ncm_base: str, quota: int = 200, max_calls: int = 60) -> int:
+    """Stream personal_fm in a loop, ingesting unique songs until quota or budget hit.
+
+    Each NCM call returns ~3-5 songs; budget caps to `max_calls` calls per run.
+    Dedupe is handled by ingest_song's tracks.song_id PK check.
+    """
+    added = 0
+    last_i = 0
+    for i in range(max_calls):
+        last_i = i
+        if added >= quota:
+            break
+        resp = http_get_json(f"{ncm_base}/api/ncm/personal_fm", timeout=20)
+        if not resp:
+            log(f"fetch_personal_fm: call #{i+1} returned None (likely not logged in)")
+            break
+        songs = resp.get("songs", [])
+        if not songs:
+            log(f"fetch_personal_fm: call #{i+1} returned empty list, stopping")
+            break
+        for s in songs:
+            if added >= quota:
+                break
+            if ingest_song(taste_db, ncm_base, s):
+                added += 1
+                if added % 10 == 0:
+                    log(f"  fm +{added} (call #{i+1})")
+        time.sleep(1.0)
+    log(f"fetch_personal_fm done: {added} added across {last_i + 1} calls")
+    return added
 
 
 if __name__ == "__main__":

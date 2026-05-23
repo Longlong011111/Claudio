@@ -175,3 +175,51 @@ def test_pick_seed_artists_skips_unsafe_state_db_path(taste_db):
     # Path with single quote — should be skipped, function falls back to tracks-only
     seeds = el.pick_seed_artists(taste_db, state_db="C:/has'quote/state.db", limit=5)
     assert "Solo Artist" in seeds
+
+
+def test_fetch_daily_recommend_skips_when_no_cookie(taste_db, monkeypatch):
+    """A 401 from the Node route means no cookie — function logs and returns 0."""
+    def fake_get(url, timeout=15):
+        if "recommend_songs" in url:
+            return None  # http_get_json returns None on any error including 401
+        return None
+    monkeypatch.setattr(el, "http_get_json", fake_get)
+    added = el.fetch_daily_recommend(taste_db, "http://x", quota=10)
+    assert added == 0
+
+
+def test_fetch_daily_recommend_ingests_quota(taste_db, monkeypatch):
+    """Returned songs ingest until quota hit."""
+    songs_returned = [{"id": 5000 + i, "name": f"Song {i}", "ar": [{"name": "X"}], "al": {}} for i in range(25)]
+    def fake_get(url, timeout=15):
+        if "recommend_songs" in url:
+            return {"songs": songs_returned}
+        if "/api/lyric/" in url:
+            return {"raw_lrc": ""}
+        return None
+    monkeypatch.setattr(el, "http_get_json", fake_get)
+    monkeypatch.setattr(el.time, "sleep", lambda _s: None)
+    added = el.fetch_daily_recommend(taste_db, "http://x", quota=5)
+    assert added == 5
+
+
+def test_fetch_personal_fm_dedupe_across_calls(taste_db, monkeypatch):
+    """Personal FM returns overlapping batches; dedupe should kick in."""
+    call_count = {"n": 0}
+    def fake_get(url, timeout=15):
+        if "personal_fm" in url:
+            call_count["n"] += 1
+            # Each call returns 3 songs, half overlapping with prev
+            base = call_count["n"] * 2
+            return {"songs": [
+                {"id": base, "name": f"FM-{base}", "ar": [{"name": "X"}], "al": {}},
+                {"id": base + 1, "name": f"FM-{base+1}", "ar": [{"name": "X"}], "al": {}},
+                {"id": base + 2, "name": f"FM-{base+2}", "ar": [{"name": "X"}], "al": {}},
+            ]}
+        if "/api/lyric/" in url:
+            return {"raw_lrc": ""}
+        return None
+    monkeypatch.setattr(el, "http_get_json", fake_get)
+    monkeypatch.setattr(el.time, "sleep", lambda _s: None)
+    added = el.fetch_personal_fm(taste_db, "http://x", quota=10, max_calls=10)
+    assert added == 10
