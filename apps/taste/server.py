@@ -215,9 +215,24 @@ BPM_HARD_GATE = 0.06
 DJ_TOP_K = 5
 DJ_SOFTMAX_TAU = 0.5
 DJ_MIN_CANDIDATES = 3  # was 5; loosened for personal-library scale (~1100 tracks)
-SOFT_BPM_WEIGHT = 0.4
-SOFT_ENERGY_WEIGHT = 0.3
-SOFT_COSINE_WEIGHT = 0.3
+# Base ratios (sum to 1.0) — distribute the non-novelty portion across these.
+_BASE_BPM_RATIO    = 0.4
+_BASE_ENERGY_RATIO = 0.3
+_BASE_COSINE_RATIO = 0.3
+
+
+def _dj_weights() -> tuple[float, float, float, float]:
+    """Returns (bpm, energy, cosine, novelty) weights summing to 1.0.
+
+    Env override: CLAUDIO_DJ_NOVELTY_WEIGHT (default 0.15) — clamped to [0, 1].
+    """
+    nov = float(os.environ.get("CLAUDIO_DJ_NOVELTY_WEIGHT", "0.15"))
+    nov = max(0.0, min(1.0, nov))
+    rest = 1.0 - nov
+    return (rest * _BASE_BPM_RATIO,
+            rest * _BASE_ENERGY_RATIO,
+            rest * _BASE_COSINE_RATIO,
+            nov)
 
 
 def _bpm_proximity(prev_bpm: float, cand_bpm: float) -> float:
@@ -247,6 +262,8 @@ def _dj_score_candidates(
     profile: np.ndarray,
 ) -> list[tuple[str, float]]:
     """Apply hard gates + soft score. Returns [(sid, score)] for survivors."""
+    w_bpm, w_energy, w_cosine, w_novelty = _dj_weights()
+    played = _state["played_song_set"]
     out: list[tuple[str, float]] = []
     for sid in candidates:
         cand_meta = audio_meta_by_sid.get(sid)
@@ -256,15 +273,15 @@ def _dj_score_candidates(
             continue
         if camelot_compat(prev_meta["music_key"], cand_meta["music_key"]) < 0.5:
             continue
-        bpm_p = _bpm_proximity(prev_meta["bpm"], cand_meta["bpm"])
+        bpm_p    = _bpm_proximity(prev_meta["bpm"], cand_meta["bpm"])
         energy_c = _energy_continuity(prev_meta, cand_meta)
         feat_vec = feat_by_sid.get(sid)
-        cos = float(np.dot(profile, feat_vec)) if feat_vec is not None else 0.0
-        score = (
-            SOFT_BPM_WEIGHT * bpm_p
-            + SOFT_ENERGY_WEIGHT * energy_c
-            + SOFT_COSINE_WEIGHT * cos
-        )
+        cos      = float(np.dot(profile, feat_vec)) if feat_vec is not None else 0.0
+        novelty  = 0.0 if sid in played else 1.0
+        score = (w_bpm    * bpm_p
+               + w_energy * energy_c
+               + w_cosine * cos
+               + w_novelty * novelty)
         out.append((sid, score))
     return out
 

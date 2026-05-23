@@ -153,3 +153,64 @@ def test_load_state_populates_played_song_set(tmp_path):
     server.load_state()
 
     assert server._state["played_song_set"] == {"alpha", "beta"}
+
+
+def test_dj_novelty_unplayed_outranks_played():
+    """Same bpm/key/cosine but one in played_set: unplayed must outrank played."""
+    # near1 and near2 have identical bpm/key/feat already (per reset_state fixture).
+    # Mark near1 as previously played.
+    server._state["played_song_set"] = {"near1"}
+    out = server.rank(
+        candidates=["near1", "near2", "near3", "near4"],
+        now_ms=1_700_000_000_000,
+        mode="dj",
+        prev_song_id="prev",
+    )
+    # All DJ-mode rows
+    assert all(r["reason"] == "dj transition" for r in out)
+    # near1 (played) must score strictly lower than near2 (unplayed).
+    s1 = next(r["score"] for r in out if r["song_id"] == "near1")
+    s2 = next(r["score"] for r in out if r["song_id"] == "near2")
+    assert s2 > s1, f"unplayed near2={s2} should outrank played near1={s1}"
+
+
+def test_dj_novelty_zero_weight_env_collapses_to_v25(monkeypatch):
+    """CLAUDIO_DJ_NOVELTY_WEIGHT=0 disables novelty; weights return to 0.4/0.3/0.3."""
+    monkeypatch.setenv("CLAUDIO_DJ_NOVELTY_WEIGHT", "0.0")
+    # Force re-read of weights — server.py reads env at module load, so we have
+    # to reload constants. Test approach: call a helper that reads env each call.
+    # If implementation reads env at module level, this test guides toward
+    # reading at call time (or providing a refresh function).
+    import importlib
+    importlib.reload(server)
+    # After reload, _state was reset — re-prime it just for this test.
+    profile = np.zeros(1042, dtype=np.float32); profile[0] = 1.0
+    server._state["profile"] = profile
+    server._state["feat_by_sid"] = {
+        "prev": np.array([1.0] + [0.0]*1041, dtype=np.float32),
+        "near1": np.array([0.9] + [0.0]*1041, dtype=np.float32),
+        "near2": np.array([0.9] + [0.0]*1041, dtype=np.float32),
+        "near3": np.array([0.9] + [0.0]*1041, dtype=np.float32),
+    }
+    curve = np.array([1.0]*50 + [0.2]*10, dtype=np.float32)
+    server._state["audio_meta_by_sid"] = {
+        "prev":  {"bpm": 120.0, "music_key": "8B", "energy_curve": curve,
+                  "outro_start_ms": 50000, "outro_duration_ms": 10000},
+        "near1": {"bpm": 120.5, "music_key": "8B", "energy_curve": curve,
+                  "outro_start_ms": 50000, "outro_duration_ms": 10000},
+        "near2": {"bpm": 120.5, "music_key": "8B", "energy_curve": curve,
+                  "outro_start_ms": 50000, "outro_duration_ms": 10000},
+        "near3": {"bpm": 120.5, "music_key": "8B", "energy_curve": curve,
+                  "outro_start_ms": 50000, "outro_duration_ms": 10000},
+    }
+    server._state["played_song_set"] = {"near1"}  # would normally hurt near1
+    out = server.rank(
+        candidates=["near1", "near2", "near3"],
+        now_ms=1_700_000_000_000,
+        mode="dj",
+        prev_song_id="prev",
+    )
+    # With novelty weight 0, near1 and near2 should score identically.
+    s1 = next(r["score"] for r in out if r["song_id"] == "near1")
+    s2 = next(r["score"] for r in out if r["song_id"] == "near2")
+    assert s1 == s2, f"with novelty weight 0, near1={s1} and near2={s2} should match"
