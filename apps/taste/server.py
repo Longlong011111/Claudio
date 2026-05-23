@@ -93,6 +93,7 @@ _state: dict = {
     "profile":            None,   # np.ndarray shape (1042,), L2-normalized
     "feat_by_sid":        {},     # song_id(str) -> np.ndarray (1042,)
     "audio_meta_by_sid":  {},     # NEW: song_id(str) -> {bpm, music_key, energy_curve, ...}
+    "played_song_set":    set(),  # NEW: sids ever in state.db.plays
     "sample_count":       0,
     "profile_ts":         0,
     "loaded_at":          0,
@@ -106,6 +107,22 @@ _shutdown_event = threading.Event()
 _backfill_thread = None
 
 
+def _load_played_song_set() -> set[str]:
+    """Read DISTINCT song_id from state.db.plays. Returns empty set on failure
+    (novelty becomes inert but DJ scoring still works on bpm/energy/cosine)."""
+    try:
+        scon = sqlite3.connect(_state["state_db"])
+        try:
+            rows = scon.execute("SELECT DISTINCT song_id FROM plays").fetchall()
+        finally:
+            scon.close()
+        return {str(r[0]) for r in rows}
+    except sqlite3.OperationalError as err:
+        print(f"[rank] played_song_set load failed (novelty disabled): {err}",
+              file=sys.stderr)
+        return set()
+
+
 def load_state() -> tuple[bool, str]:
     try:
         con = sqlite3.connect(_state["taste_db"])
@@ -113,6 +130,7 @@ def load_state() -> tuple[bool, str]:
         with _lock:
             _state["profile"] = None
             _state["feat_by_sid"] = {}
+            _state["played_song_set"] = _load_played_song_set()   # NEW
             _state["sample_count"] = 0
             _state["profile_ts"] = 0
             _state["loaded_at"] = int(time.time() * 1000)
@@ -153,6 +171,7 @@ def load_state() -> tuple[bool, str]:
             _state["profile"] = None
             _state["feat_by_sid"] = feat_by_sid
             _state["audio_meta_by_sid"] = audio_meta_by_sid
+            _state["played_song_set"] = _load_played_song_set()   # NEW
             _state["sample_count"] = 0
             _state["profile_ts"] = 0
             _state["loaded_at"] = int(time.time() * 1000)
@@ -168,6 +187,7 @@ def load_state() -> tuple[bool, str]:
         _state["profile"] = profile
         _state["feat_by_sid"] = feat_by_sid
         _state["audio_meta_by_sid"] = audio_meta_by_sid
+        _state["played_song_set"] = _load_played_song_set()   # NEW
         _state["sample_count"] = sample_count
         _state["profile_ts"] = updated_at
         _state["loaded_at"] = int(time.time() * 1000)

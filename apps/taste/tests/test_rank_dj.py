@@ -119,3 +119,37 @@ def test_listen_mode_ignores_prev_song_id():
     sids = {r["song_id"] for r in out}
     assert "far" in sids  # not filtered in listen mode
     assert all(s in sids for s in ALL_NEAR)
+
+
+def test_load_state_populates_played_song_set(tmp_path):
+    """load_state must read DISTINCT song_id FROM plays into played_song_set."""
+    # Build a fresh state.db with three play events covering two distinct sids.
+    state_db = tmp_path / "state2.db"
+    con = sqlite3.connect(state_db)
+    con.execute("CREATE TABLE plays (song_id TEXT, ts INTEGER, action TEXT)")
+    con.executemany(
+        "INSERT INTO plays VALUES (?, ?, ?)",
+        [("alpha", 1, "finish"), ("alpha", 2, "start"), ("beta", 3, "finish")],
+    )
+    con.commit()
+    con.close()
+
+    # Need a taste.db too — load_state opens it for the profile/feat read.
+    # A truly-empty file is fine; load_state tolerates missing profile gracefully.
+    taste_db = tmp_path / "taste2.db"
+    tcon = sqlite3.connect(taste_db)
+    tcon.execute(
+        "CREATE TABLE tracks ("
+        "song_id TEXT PRIMARY KEY, feat_vec BLOB, "
+        "bpm REAL, music_key TEXT, energy_curve BLOB, "
+        "outro_start_ms INTEGER, outro_duration_ms INTEGER)"
+    )
+    tcon.execute("CREATE TABLE profile (id INTEGER PRIMARY KEY, vec BLOB, sample_count INTEGER, updated_at INTEGER)")
+    tcon.commit()
+    tcon.close()
+
+    server._state["taste_db"] = str(taste_db)
+    server._state["state_db"] = str(state_db)
+    server.load_state()
+
+    assert server._state["played_song_set"] == {"alpha", "beta"}
