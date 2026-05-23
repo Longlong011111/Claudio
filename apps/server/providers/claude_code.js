@@ -112,7 +112,7 @@ function extractJson(s) {
  * @returns {Promise<{say:string, play:Array<{query:string}>, reason:string, segue:string}>}
  */
 export function generate(prompt, opts = {}) {
-  const timeoutMs = opts.timeoutMs ?? 30000;
+  const timeoutMs = opts.timeoutMs ?? 120000;
   return new Promise((resolve, reject) => {
     const env = { ...process.env };
     if (!env.HTTPS_PROXY && !env.https_proxy) {
