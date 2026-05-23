@@ -165,3 +165,13 @@ def test_fetch_simi_artist_pool_respects_dual_quotas(taste_db, monkeypatch):
     con.close()
     # Total new rows = top_quota (1) + however many recent songs the loop pulled (<=10).
     assert n_tracks >= 1
+
+
+def test_pick_seed_artists_skips_unsafe_state_db_path(taste_db):
+    """A state_db path with a quote in it must NOT inject SQL; function falls through."""
+    con = sqlite3.connect(taste_db)
+    con.execute("INSERT INTO tracks (song_id, artist) VALUES ('a', 'Solo Artist')")
+    con.commit(); con.close()
+    # Path with single quote — should be skipped, function falls back to tracks-only
+    seeds = el.pick_seed_artists(taste_db, state_db="C:/has'quote/state.db", limit=5)
+    assert "Solo Artist" in seeds

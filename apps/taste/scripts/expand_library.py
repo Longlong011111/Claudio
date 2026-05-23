@@ -206,19 +206,25 @@ def pick_seed_artists(taste_db: str, state_db: str | None, limit: int = 30) -> l
 
     # 1. Plays-driven counts (action='finish' only)
     if state_db:
-        try:
+        # SQLite's ATTACH DATABASE does NOT support `?` parameterization, so the
+        # path is interpolated. Reject paths that could escape the quoted literal.
+        if "'" in state_db or ";" in state_db:
+            log(f"plays-based seed pick skipped: state_db path has unsafe chars: {state_db!r}")
+        else:
             tcon = sqlite3.connect(taste_db)
-            tcon.execute(f"ATTACH DATABASE '{state_db}' AS s")
-            for artist, n in tcon.execute("""
-                SELECT t.artist, COUNT(*) AS n
-                FROM s.plays p JOIN tracks t ON t.song_id = p.song_id
-                WHERE p.action = 'finish' AND t.artist IS NOT NULL AND t.artist != ''
-                GROUP BY t.artist ORDER BY n DESC
-            """):
-                counts[artist] = counts.get(artist, 0) + int(n) * 10  # weight plays heavier
-            tcon.close()
-        except sqlite3.OperationalError as err:
-            log(f"plays-based seed pick failed (cold start ok): {err}")
+            try:
+                tcon.execute(f"ATTACH DATABASE '{state_db}' AS s")
+                for artist, n in tcon.execute("""
+                    SELECT t.artist, COUNT(*) AS n
+                    FROM s.plays p JOIN tracks t ON t.song_id = p.song_id
+                    WHERE p.action = 'finish' AND t.artist IS NOT NULL AND t.artist != ''
+                    GROUP BY t.artist ORDER BY n DESC
+                """):
+                    counts[artist] = counts.get(artist, 0) + int(n) * 10  # weight plays heavier
+            except sqlite3.OperationalError as err:
+                log(f"plays-based seed pick failed (cold start ok): {err}")
+            finally:
+                tcon.close()
 
     # 2. Tracks-table fallback / boost
     tcon = sqlite3.connect(taste_db)
