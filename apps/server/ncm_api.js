@@ -8,6 +8,12 @@ const song_url_v1 = ncm.song_url_v1;
 const _like = ncm.like;
 const _simi_song = ncm.simi_song;
 const _lyric = ncm.lyric;
+const _personal_fm     = ncm.personal_fm;
+const _recommend_songs = ncm.recommend_songs;
+const _simi_artist     = ncm.simi_artist;
+const _artist_top_song = ncm.artist_top_song;
+const _artist_songs    = ncm.artist_songs;
+const _song_detail     = ncm.song_detail;
 
 let currentCookie = '';
 
@@ -76,4 +82,69 @@ export async function lyric(id) {
   if (typeof _lyric !== 'function') return '';
   const r = await _lyric({ id, cookie: currentCookie });
   return r?.body?.lrc?.lyric ?? '';
+}
+
+/**
+ * Personal FM stream — needs cookie. Returns ~3-5 songs per call; call repeatedly
+ * for more (de-dupe by id on the caller side).
+ */
+export async function personalFm() {
+  if (!currentCookie) throw new Error('not_logged_in');
+  if (typeof _personal_fm !== 'function') return [];
+  const r = await _personal_fm({ cookie: currentCookie });
+  return r?.body?.data ?? [];
+}
+
+/**
+ * NCM "每日歌曲推荐" — ~25 songs per day, refreshed each NCM day.
+ */
+export async function dailyRecommendSongs() {
+  if (!currentCookie) throw new Error('not_logged_in');
+  if (typeof _recommend_songs !== 'function') return [];
+  const r = await _recommend_songs({ cookie: currentCookie });
+  return r?.body?.data?.dailySongs ?? [];
+}
+
+/**
+ * Similar artists to a given artist id.
+ */
+export async function simiArtist(artistId, limit = 10) {
+  if (typeof _simi_artist !== 'function') return [];
+  const r = await _simi_artist({ id: artistId, cookie: currentCookie });
+  return (r?.body?.artists ?? []).slice(0, limit);
+}
+
+/**
+ * Top N tracks of an artist (per NCM's "热门 50 首").
+ */
+export async function artistTopSongs(artistId, limit = 5) {
+  if (typeof _artist_top_song !== 'function') return [];
+  const r = await _artist_top_song({ id: artistId, cookie: currentCookie });
+  return (r?.body?.songs ?? []).slice(0, limit);
+}
+
+/**
+ * Artist's full song list, newest first.
+ */
+export async function artistRecentSongs(artistId, limit = 5) {
+  if (typeof _artist_songs !== 'function') return [];
+  const r = await _artist_songs({ id: artistId, order: 'time', limit, cookie: currentCookie });
+  return (r?.body?.songs ?? []).slice(0, limit);
+}
+
+/**
+ * Search artists by name (cloudsearch type=100). Used for name→id resolution.
+ */
+export async function searchArtist(keywords, limit = 3) {
+  const r = await _search({ keywords, type: 100, limit, cookie: currentCookie });
+  return r?.body?.result?.artists ?? [];
+}
+
+/**
+ * Hydrate song metadata for a csv of ids (e.g. '123,456').
+ */
+export async function songDetail(idsCsv) {
+  if (typeof _song_detail !== 'function') return [];
+  const r = await _song_detail({ ids: idsCsv, cookie: currentCookie });
+  return r?.body?.songs ?? [];
 }

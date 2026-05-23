@@ -5,6 +5,13 @@ const songUrlMock = vi.fn();
 const likeMock = vi.fn();
 const simiSongMock = vi.fn();
 const lyricMock = vi.fn();
+// NEW
+const personalFmMock = vi.fn();
+const recommendSongsMock = vi.fn();
+const simiArtistMock = vi.fn();
+const artistTopSongMock = vi.fn();
+const artistSongsMock = vi.fn();
+const songDetailMock = vi.fn();
 
 vi.mock('NeteaseCloudMusicApi', () => ({
   cloudsearch: (...args) => searchMock(...args),
@@ -13,12 +20,22 @@ vi.mock('NeteaseCloudMusicApi', () => ({
   like: (...args) => likeMock(...args),
   simi_song: (...args) => simiSongMock(...args),
   lyric: (...args) => lyricMock(...args),
+  personal_fm: (...args) => personalFmMock(...args),
+  recommend_songs: (...args) => recommendSongsMock(...args),
+  simi_artist: (...args) => simiArtistMock(...args),
+  artist_top_song: (...args) => artistTopSongMock(...args),
+  artist_songs: (...args) => artistSongsMock(...args),
+  song_detail: (...args) => songDetailMock(...args),
   login_qr_key: vi.fn(),
   login_qr_create: vi.fn(),
   login_qr_check: vi.fn(),
 }));
 
-const { search, songUrl, setCookie, like, simiSong } = await import('../ncm_api.js');
+const {
+  search, songUrl, setCookie, like, simiSong,
+  personalFm, dailyRecommendSongs, simiArtist,
+  artistTopSongs, artistRecentSongs, searchArtist, songDetail,
+} = await import('../ncm_api.js');
 
 beforeEach(() => {
   searchMock.mockReset();
@@ -26,6 +43,12 @@ beforeEach(() => {
   likeMock.mockReset();
   simiSongMock.mockReset();
   lyricMock.mockReset();
+  personalFmMock.mockReset();
+  recommendSongsMock.mockReset();
+  simiArtistMock.mockReset();
+  artistTopSongMock.mockReset();
+  artistSongsMock.mockReset();
+  songDetailMock.mockReset();
   setCookie('');
 });
 
@@ -118,5 +141,104 @@ describe('ncm_api.simiSong', () => {
     simiSongMock.mockResolvedValueOnce({ body: { songs: [] } });
     await simiSong(7);
     expect(simiSongMock).toHaveBeenCalledWith(expect.objectContaining({ cookie: 'COOKIE=xyz', id: 7, limit: 10 }));
+  });
+});
+
+describe('ncm_api.personalFm', () => {
+  it('throws when no cookie set', async () => {
+    await expect(personalFm()).rejects.toThrow('not_logged_in');
+  });
+
+  it('returns body.data array', async () => {
+    setCookie('COOKIE=x');
+    personalFmMock.mockResolvedValueOnce({ body: { data: [{ id: 1 }, { id: 2 }] } });
+    const out = await personalFm();
+    expect(out).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(personalFmMock).toHaveBeenCalledWith(expect.objectContaining({ cookie: 'COOKIE=x' }));
+  });
+
+  it('returns [] when body has no data', async () => {
+    setCookie('COOKIE=x');
+    personalFmMock.mockResolvedValueOnce({ body: {} });
+    expect(await personalFm()).toEqual([]);
+  });
+});
+
+describe('ncm_api.dailyRecommendSongs', () => {
+  it('throws when no cookie set', async () => {
+    await expect(dailyRecommendSongs()).rejects.toThrow('not_logged_in');
+  });
+
+  it('returns body.data.dailySongs array', async () => {
+    setCookie('COOKIE=x');
+    recommendSongsMock.mockResolvedValueOnce({
+      body: { data: { dailySongs: [{ id: 11 }, { id: 12 }] } },
+    });
+    const out = await dailyRecommendSongs();
+    expect(out).toEqual([{ id: 11 }, { id: 12 }]);
+  });
+});
+
+describe('ncm_api.simiArtist', () => {
+  it('returns body.artists capped at limit', async () => {
+    simiArtistMock.mockResolvedValueOnce({
+      body: { artists: [{ id: 1 }, { id: 2 }, { id: 3 }] },
+    });
+    const out = await simiArtist(42, 2);
+    expect(out).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(simiArtistMock).toHaveBeenCalledWith(expect.objectContaining({ id: 42 }));
+  });
+
+  it('returns [] when missing', async () => {
+    simiArtistMock.mockResolvedValueOnce({ body: {} });
+    expect(await simiArtist(42)).toEqual([]);
+  });
+});
+
+describe('ncm_api.artistTopSongs', () => {
+  it('returns body.songs capped at limit', async () => {
+    artistTopSongMock.mockResolvedValueOnce({
+      body: { songs: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6 }] },
+    });
+    const out = await artistTopSongs(7, 3);
+    expect(out).toHaveLength(3);
+    expect(out.map((s) => s.id)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('ncm_api.artistRecentSongs', () => {
+  it('forwards order=time and limit', async () => {
+    artistSongsMock.mockResolvedValueOnce({ body: { songs: [{ id: 99 }] } });
+    await artistRecentSongs(7, 5);
+    expect(artistSongsMock).toHaveBeenCalledWith(expect.objectContaining({
+      id: 7, order: 'time', limit: 5,
+    }));
+  });
+});
+
+describe('ncm_api.searchArtist', () => {
+  it('calls cloudsearch with type=100 and reads body.result.artists', async () => {
+    searchMock.mockResolvedValueOnce({
+      body: { result: { artists: [{ id: 1, name: 'Foo' }] } },
+    });
+    const out = await searchArtist('Foo');
+    expect(out).toEqual([{ id: 1, name: 'Foo' }]);
+    expect(searchMock).toHaveBeenCalledWith(expect.objectContaining({
+      keywords: 'Foo', type: 100,
+    }));
+  });
+
+  it('returns [] when result missing', async () => {
+    searchMock.mockResolvedValueOnce({ body: {} });
+    expect(await searchArtist('x')).toEqual([]);
+  });
+});
+
+describe('ncm_api.songDetail', () => {
+  it('forwards ids csv', async () => {
+    songDetailMock.mockResolvedValueOnce({ body: { songs: [{ id: 1 }, { id: 2 }] } });
+    const out = await songDetail('1,2');
+    expect(out).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(songDetailMock).toHaveBeenCalledWith(expect.objectContaining({ ids: '1,2' }));
   });
 });
