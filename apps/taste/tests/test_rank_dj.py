@@ -177,13 +177,14 @@ def test_dj_novelty_unplayed_outranks_played():
 def test_dj_novelty_zero_weight_env_collapses_to_v25(monkeypatch):
     """CLAUDIO_DJ_NOVELTY_WEIGHT=0 disables novelty; weights return to 0.4/0.3/0.3."""
     monkeypatch.setenv("CLAUDIO_DJ_NOVELTY_WEIGHT", "0.0")
-    # Force re-read of weights — server.py reads env at module load, so we have
-    # to reload constants. Test approach: call a helper that reads env each call.
-    # If implementation reads env at module level, this test guides toward
-    # reading at call time (or providing a refresh function).
-    import importlib
-    importlib.reload(server)
-    # After reload, _state was reset — re-prime it just for this test.
+    # Sanity-check that the env override was actually picked up before testing
+    # downstream behavior (guards against the test silently passing if the env
+    # read path regresses to a module-load-time constant).
+    assert server._dj_weights()[3] == 0.0
+
+    # Re-prime _state with identical BPM/key candidates so the equality
+    # assertion is meaningful (autouse fixture sets near1..6 with slightly
+    # different BPMs, which would break the strict-equality check below).
     profile = np.zeros(1042, dtype=np.float32); profile[0] = 1.0
     server._state["profile"] = profile
     server._state["feat_by_sid"] = {
@@ -214,3 +215,11 @@ def test_dj_novelty_zero_weight_env_collapses_to_v25(monkeypatch):
     s1 = next(r["score"] for r in out if r["song_id"] == "near1")
     s2 = next(r["score"] for r in out if r["song_id"] == "near2")
     assert s1 == s2, f"with novelty weight 0, near1={s1} and near2={s2} should match"
+
+
+def test_dj_weights_malformed_env_falls_back_to_default(monkeypatch):
+    """A junk env value must NOT crash _dj_weights — fall back to 0.15."""
+    monkeypatch.setenv("CLAUDIO_DJ_NOVELTY_WEIGHT", "not-a-number")
+    w = server._dj_weights()
+    assert w[3] == 0.15  # novelty defaults
+    assert sum(w) == pytest.approx(1.0)

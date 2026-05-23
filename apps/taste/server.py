@@ -225,8 +225,14 @@ def _dj_weights() -> tuple[float, float, float, float]:
     """Returns (bpm, energy, cosine, novelty) weights summing to 1.0.
 
     Env override: CLAUDIO_DJ_NOVELTY_WEIGHT (default 0.15) — clamped to [0, 1].
+    Read at call time (not module load) so monkeypatch tests work without reload;
+    the env get is microseconds, well below ranking cost.
+    Malformed values silently fall back to the default.
     """
-    nov = float(os.environ.get("CLAUDIO_DJ_NOVELTY_WEIGHT", "0.15"))
+    try:
+        nov = float(os.environ.get("CLAUDIO_DJ_NOVELTY_WEIGHT", "0.15"))
+    except ValueError:
+        nov = 0.15
     nov = max(0.0, min(1.0, nov))
     rest = 1.0 - nov
     return (rest * _BASE_BPM_RATIO,
