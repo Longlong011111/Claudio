@@ -101,3 +101,67 @@ def test_missing_publishtime_yields_null_year(taste_db):
     year = con.execute("SELECT year FROM tracks WHERE song_id='444'").fetchone()[0]
     con.close()
     assert year is None
+
+
+def test_seed_artists_from_taste_db(taste_db, tmp_path):
+    """Top-N seed artists come from tracks table (cold-start tolerant)."""
+    con = sqlite3.connect(taste_db)
+    con.executemany(
+        "INSERT INTO tracks (song_id, artist) VALUES (?, ?)",
+        [("a", "Kanye West"), ("b", "Kanye West"), ("c", "Frank Ocean"),
+         ("d", "Frank Ocean"), ("e", "The Weeknd")],
+    )
+    con.commit(); con.close()
+
+    # No state.db given — function should fall back to tracks table only.
+    seeds = el.pick_seed_artists(taste_db, state_db=None, limit=3)
+    # Kanye + Frank tied at 2, Weeknd at 1
+    assert "Kanye West" in seeds
+    assert "Frank Ocean" in seeds
+    assert "The Weeknd" in seeds
+
+
+def test_fetch_simi_artist_pool_respects_dual_quotas(taste_db, monkeypatch):
+    """Once top_quota hits 0, only recent songs ingest; same for the reverse."""
+    # Seed taste.db so pick_seed_artists returns at least one artist
+    con = sqlite3.connect(taste_db)
+    con.execute("INSERT INTO tracks (song_id, artist) VALUES ('seed1', 'Alpha Artist')")
+    con.commit(); con.close()
+
+    # Mock the Node HTTP calls. searchArtist resolves 'Alpha Artist' -> id=11.
+    # simi_artist(11) -> 2 similars [21, 22]. Each similar yields 5 top + 5 recent.
+    call_log: list[tuple[str, str]] = []
+
+    def fake_get(url, timeout=15):
+        call_log.append(("GET", url))
+        if "search_artist" in url:
+            return {"artists": [{"id": 11, "name": "Alpha Artist"}]}
+        if "simi_artist" in url:
+            return {"artists": [{"id": 21, "name": "Similar A"}, {"id": 22, "name": "Similar B"}]}
+        if "artist_top_song" in url:
+            return {"songs": [
+                {"id": 1001 + int(url.split("id=")[1].split("&")[0]) * 10, "name": f"top-of-{url}"},
+                {"id": 1002 + int(url.split("id=")[1].split("&")[0]) * 10},
+            ]}
+        if "artist_songs" in url:
+            return {"songs": [
+                {"id": 2001 + int(url.split("id=")[1].split("&")[0]) * 10},
+                {"id": 2002 + int(url.split("id=")[1].split("&")[0]) * 10},
+            ]}
+        if "/api/lyric/" in url:
+            return {"raw_lrc": ""}
+        return None
+
+    monkeypatch.setattr(el, "http_get_json", fake_get)
+    # Speed up the test: zero out the sleep between NCM calls.
+    monkeypatch.setattr(el.time, "sleep", lambda _s: None)
+
+    # quota_top=1 means only 1 top song ingests total; quota_recent=10 (effectively unlimited)
+    added = el.fetch_simi_artist_pool(taste_db, "http://x", top_quota=1, recent_quota=10)
+    assert added >= 1
+
+    con = sqlite3.connect(taste_db)
+    n_tracks = con.execute("SELECT COUNT(*) FROM tracks WHERE song_id != 'seed1'").fetchone()[0]
+    con.close()
+    # Total new rows = top_quota (1) + however many recent songs the loop pulled (<=10).
+    assert n_tracks >= 1

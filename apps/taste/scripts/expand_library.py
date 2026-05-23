@@ -21,6 +21,7 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -196,11 +197,115 @@ def main() -> int:
     return 0
 
 
-# Stubs — real implementations land in tasks 8 and 9. Defined here so the CLI
-# dispatch above is import-safe.
-def fetch_simi_artist_pool(*args, **kwargs) -> int:
-    log("fetch_simi_artist_pool: not yet implemented (Task 8)")
-    return 0
+def pick_seed_artists(taste_db: str, state_db: str | None, limit: int = 30) -> list[str]:
+    """Return up to `limit` artist names, prioritized by 'most played' then 'most-represented in tracks'.
+
+    Cold-start (sparse plays) is handled by falling back to tracks-table counts.
+    """
+    counts: dict[str, int] = {}
+
+    # 1. Plays-driven counts (action='finish' only)
+    if state_db:
+        try:
+            tcon = sqlite3.connect(taste_db)
+            tcon.execute(f"ATTACH DATABASE '{state_db}' AS s")
+            for artist, n in tcon.execute("""
+                SELECT t.artist, COUNT(*) AS n
+                FROM s.plays p JOIN tracks t ON t.song_id = p.song_id
+                WHERE p.action = 'finish' AND t.artist IS NOT NULL AND t.artist != ''
+                GROUP BY t.artist ORDER BY n DESC
+            """):
+                counts[artist] = counts.get(artist, 0) + int(n) * 10  # weight plays heavier
+            tcon.close()
+        except sqlite3.OperationalError as err:
+            log(f"plays-based seed pick failed (cold start ok): {err}")
+
+    # 2. Tracks-table fallback / boost
+    tcon = sqlite3.connect(taste_db)
+    for artist, n in tcon.execute("""
+        SELECT artist, COUNT(*) AS n FROM tracks
+        WHERE artist IS NOT NULL AND artist != ''
+        GROUP BY artist ORDER BY n DESC LIMIT ?
+    """, (limit * 2,)):
+        # First-artist of comma-joined string is the primary
+        primary = artist.split(",")[0].strip()
+        counts[primary] = counts.get(primary, 0) + int(n)
+    tcon.close()
+
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    return [a for a, _ in ranked[:limit]]
+
+
+def fetch_simi_artist_pool(
+    taste_db: str,
+    ncm_base: str,
+    top_quota: int = 300,
+    recent_quota: int = 300,
+    state_db: str | None = None,
+) -> int:
+    """Ingest up to top_quota+recent_quota songs from similars of seed artists."""
+    seeds = pick_seed_artists(taste_db, state_db, limit=30)
+    if not seeds:
+        log("fetch_simi_artist_pool: no seed artists found")
+        return 0
+    log(f"fetch_simi_artist_pool: {len(seeds)} seed artists, "
+        f"quota top={top_quota} recent={recent_quota}")
+
+    added = 0
+    top_left = top_quota
+    recent_left = recent_quota
+
+    for seed_name in seeds:
+        if top_left <= 0 and recent_left <= 0:
+            break
+
+        # 1. Resolve name → artistId
+        sa = http_get_json(f"{ncm_base}/api/ncm/search_artist?keywords={urllib.parse.quote(seed_name)}")
+        if not sa or not sa.get("artists"):
+            log(f"  seed '{seed_name}': no artist id resolved, skip")
+            continue
+        seed_id = sa["artists"][0].get("id")
+        if not seed_id:
+            continue
+
+        # 2. simi_artist
+        sim = http_get_json(f"{ncm_base}/api/ncm/simi_artist?id={seed_id}&limit=10")
+        sim_artists = (sim or {}).get("artists", [])
+        log(f"  seed '{seed_name}' (id={seed_id}): {len(sim_artists)} similars")
+
+        for simart in sim_artists:
+            sim_id = simart.get("id")
+            if not sim_id:
+                continue
+
+            # 3a. Top songs (if quota remaining)
+            if top_left > 0:
+                ts = http_get_json(f"{ncm_base}/api/ncm/artist_top_song?id={sim_id}&limit=5")
+                for s in (ts or {}).get("songs", []):
+                    if top_left <= 0:
+                        break
+                    if ingest_song(taste_db, ncm_base, s):
+                        added += 1
+                        top_left -= 1
+                        if added % 20 == 0:
+                            log(f"  +{added} (top_left={top_left}, recent_left={recent_left})")
+                    time.sleep(1.0)
+
+            # 3b. Recent songs (time-desc) (if quota remaining)
+            if recent_left > 0:
+                rs = http_get_json(f"{ncm_base}/api/ncm/artist_songs?id={sim_id}&limit=5")
+                for s in (rs or {}).get("songs", []):
+                    if recent_left <= 0:
+                        break
+                    if ingest_song(taste_db, ncm_base, s):
+                        added += 1
+                        recent_left -= 1
+                        if added % 20 == 0:
+                            log(f"  +{added} (top_left={top_left}, recent_left={recent_left})")
+                    time.sleep(1.0)
+
+    log(f"fetch_simi_artist_pool done: {added} added (top_remaining={top_left}, recent_remaining={recent_left})")
+    return added
 
 
 def fetch_daily_recommend(*args, **kwargs) -> int:
