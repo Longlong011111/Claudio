@@ -285,7 +285,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       targetSrc = absoluteUrl(djAudioUrl);
     } else {
       const track = queue[idx];
-      if (track) targetSrc = track.url;
+      if (track) targetSrc = absoluteUrl(track.url);
     }
     if (!targetSrc) return;
     if (a.src === targetSrc) return;
@@ -328,8 +328,9 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
     // Preload next into inactive element so it can start instantly at fade time.
     const inactive = getInactive();
-    if (inactive && inactive.src !== next.url) {
-      inactive.src = next.url;
+    const nextSrc = absoluteUrl(next.url);
+    if (inactive && nextSrc && inactive.src !== nextSrc) {
+      inactive.src = nextSrc;
       inactive.load();
     }
 
@@ -468,7 +469,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
         if (!a2) return;
         // 直接重置 src 触发重新拉流；load() 强制清掉上一次的 error 状态。
         // 等 metadata 到位后先 seek 再 play——避免"先从 0 播几帧再跳转"的瑕疵。
-        a2.src = track.url;
+        a2.src = absoluteUrl(track.url);
         a2.load();
         const onMeta = () => {
           if (savedTime > 1) {
