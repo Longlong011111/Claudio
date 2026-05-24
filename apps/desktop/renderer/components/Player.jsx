@@ -624,6 +624,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
       <audio
         ref={audioARef}
+        crossOrigin="anonymous"
         onPlay={activeAudio === 'A' ? onPlay : undefined}
         onEnded={activeAudio === 'A' ? onEnded : undefined}
         onError={activeAudio === 'A' ? onError : undefined}
@@ -631,6 +632,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       />
       <audio
         ref={audioBRef}
+        crossOrigin="anonymous"
         onPlay={activeAudio === 'B' ? onPlay : undefined}
         onEnded={activeAudio === 'B' ? onEnded : undefined}
         onError={activeAudio === 'B' ? onError : undefined}
