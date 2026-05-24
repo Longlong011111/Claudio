@@ -92,7 +92,7 @@ describe('POST /api/chat', () => {
       .mockResolvedValueOnce([{ id: 1, name: 'Runaway', ar: [{ name: 'Kanye West' }] }])
       .mockResolvedValueOnce([{ id: 2, name: 'Blocked', ar: [{ name: 'X' }] }]);
     ncm.songUrl
-      .mockResolvedValueOnce('https://m7/a.mp3')
+      .mockResolvedValueOnce('https://m7.music.126.net/a.mp3')
       .mockResolvedValueOnce(null); // 版权受限，跳过
 
     const { app, db } = buildApp();
@@ -105,12 +105,19 @@ describe('POST /api/chat', () => {
       song_id: '1',
       name: 'Runaway',
       artist: 'Kanye West',
-      url: 'https://m7/a.mp3',
     });
+    // V2.5.2: NCM CDN url must be rewritten through the proxy
+    expect(r.body.queue[0].url).toMatch(/^\/api\/audio\/proxy\?url=/);
     expect(r.body.reason).toBe('vibes');
     expect(r.body.segue).toBe('next');
     expect(r.body.dj_audio_url).toBe('/tts/deadbeef.mp3');
     expect(tts.synth).toHaveBeenCalledWith('Here we go');
+
+    // V2.5.2: every queue track url must be rewritten to go through /api/audio/proxy
+    // so the renderer loads same-origin (Chromium Web Audio CORS requirement).
+    for (const track of r.body.queue) {
+      expect(track.url).toMatch(/^\/api\/audio\/proxy\?url=/);
+    }
 
     const convs = db.prepare('SELECT role, text FROM conversations ORDER BY id').all();
     expect(convs).toEqual([

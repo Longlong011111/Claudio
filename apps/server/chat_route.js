@@ -8,6 +8,25 @@ import { pickSeeds, recallSimilar } from './recall.js';
 import { loadMode, loadDjTalkEvery } from './transition_score.js';
 import { decorateWithAudioMeta } from './audio_meta.js';
 
+const NCM_HOST_RE = /\.music\.126\.net$/i;
+
+/**
+ * Wrap an external audio URL through the local /api/audio/proxy route so the
+ * renderer loads it same-origin (required for Web Audio CORS — see V2.5.2).
+ * Leaves non-NCM URLs untouched so anything we already serve locally
+ * (e.g. /tts/*.mp3 returned by TTS) is not double-wrapped.
+ */
+function wrapAudioUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    if (NCM_HOST_RE.test(u.hostname)) {
+      return `/api/audio/proxy?url=${encodeURIComponent(rawUrl)}`;
+    }
+  } catch { /* not a parseable URL — leave it */ }
+  return rawUrl;
+}
+
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
   return list.map(a => a.name).filter(Boolean).join(', ');
@@ -41,7 +60,7 @@ async function buildDjQueue(ranked, queue, inspirationPool, wantN) {
       name:    poolEntry.name,
       artist:  poolEntry.artist,
       cover:   poolEntry.cover,
-      url,
+      url:     wrapAudioUrl(url),
       query:   null,
       rank_score: r.score,
       rank_recent: !!r.recent,
@@ -173,7 +192,7 @@ export function registerChat(app, db, opts = {}) {
         name:    s.name,
         artist:  artistOf(s),
         cover:   s.album?.picUrl ?? s.al?.picUrl ?? null,
-        url,
+        url:     wrapAudioUrl(url),
         query:   item.query,
       });
     }
