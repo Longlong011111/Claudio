@@ -31,6 +31,7 @@ const RES_HEADERS_FORWARD = [
   'accept-ranges',
   'last-modified',
   'etag',
+  'cache-control',
 ];
 
 function isAllowedHost(hostname) {

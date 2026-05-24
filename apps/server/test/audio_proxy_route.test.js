@@ -56,6 +56,12 @@ describe('GET /api/audio/proxy', () => {
     expect(r.body.error).toBe('missing_url');
   });
 
+  it('400 when url is not a parseable URL', async () => {
+    const r = await request(buildApp()).get('/api/audio/proxy?url=not-a-url');
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('bad_url');
+  });
+
   it('400 when url scheme is not http/https', async () => {
     const r = await request(buildApp()).get('/api/audio/proxy?url=' + encodeURIComponent('file:///etc/passwd'));
     expect(r.status).toBe(400);
