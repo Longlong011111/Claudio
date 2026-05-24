@@ -11,6 +11,7 @@ import { registerNcmRoutes } from './ncm_routes.js';
 import { registerPrefs } from './prefs_route.js';
 import { registerLyric } from './lyric_route.js';
 import { registerExpandRoutes } from './expand_route.js';
+import { registerAudioProxy } from './audio_proxy_route.js';
 import { attachWs } from './ws_hub.js';
 import { setCookie } from './ncm_api.js';
 import { loadCookie } from './ncm_auth.js';
@@ -65,6 +66,7 @@ export function startServer({
   registerPrefs(app, db);
   registerLyric(app);
   registerExpandRoutes(app);
+  registerAudioProxy(app);
 
   const server = http.createServer(app);
   const hub = attachWs(server);
