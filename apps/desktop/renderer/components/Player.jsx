@@ -492,6 +492,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     console.warn(`[player] giving up after ${retryCountRef.current} retries; advancing`);
     retryCountRef.current = 0;
     if (idx + 1 < queue.length) {
+      console.log('[pd] onError->setIdx', { from: idx, to: idx + 1 });
       setIdx(idx + 1);
     } else if (queue.length > 0) {
       // 队尾失败也要拿新队列——否则 NCM URL 过期后就静默停了。'error' 让 App
