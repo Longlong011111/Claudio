@@ -288,7 +288,8 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       if (track) targetSrc = absoluteUrl(track.url);
     }
     if (!targetSrc) return;
-    if (a.src === targetSrc) return;
+    if (a.src === targetSrc) { console.log('[pd] main-effect skip (same src)', { active: activeAudio, idx, djPlayed }); return; }
+    console.log('[pd] main-effect SET SRC', { active: activeAudio, idx, djPlayed, fromSrc: a.src.slice(60,140), toSrc: targetSrc.slice(60,140) });
     // 换曲/换 DJ 稿：取消上一首的待重试，重置重试计数。
     if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     retryCountRef.current = 0;
@@ -380,11 +381,13 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     toGain.gain.setValueAtTime(0, t0);
     toGain.gain.linearRampToValueAtTime(volume, t1);
 
+    console.log('[pd] startCrossfade', { fadeDurMs, active: activeAudio, idx });
     toAudio.play().catch((err) => console.warn('[player] crossfade play rejected:', err));
 
     setTimeout(() => {
+      console.log('[pd] crossfade-setTimeout-fire', { active: activeAudio, idx });
       setActiveAudio((cur) => cur === 'A' ? 'B' : 'A');
-      setIdx((i) => i + 1);
+      setIdx((i) => { console.log('[pd] setTimeout->setIdx', { from: i, to: i + 1 }); return i + 1; });
     }, fadeDurMs);
   }
 
@@ -408,6 +411,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     const a = getActive();
     const played = a?.currentTime || 0;
     const total  = a?.duration   || 0;
+    console.log('[pd] onEnded', { active: activeAudio, idx, played: Math.round(played*10)/10, total: Math.round(total*10)/10, djPlayed });
     if (!djPlayed) {
       setDjPlayed(true);  // DJ 结束，下一个 effect 会播 queue[0]
       return;
@@ -435,11 +439,13 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       });
     }
     if (idx + 1 < queue.length) {
+      console.log('[pd] onEnded->setIdx', { from: idx, to: idx + 1 });
       setIdx(idx + 1);
     } else if (queue.length > 0) {
       // 到队列末尾：请求 autoplay 续杯。不再用 fire-once 的 ref 锁死——如果
       // autoplay 失败，用户可以手动点 next 再触发一次（App 里的 inflight ref
       // 会去掉同一时刻的重复请求）。'end' = 节目自然过场，可以放 DJ 串场。
+      console.log('[pd] onEnded->autoplay-request');
       onAutoplayRequest?.('end');
     }
   }
