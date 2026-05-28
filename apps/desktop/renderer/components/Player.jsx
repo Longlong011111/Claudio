@@ -298,8 +298,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       if (track) targetSrc = absoluteUrl(track.url);
     }
     if (!targetSrc) return;
-    if (a.src === targetSrc) { console.log('[pd] main-effect skip (same src)', { active: activeAudio, idx, djPlayed }); return; }
-    console.log('[pd] main-effect SET SRC', { active: activeAudio, idx, djPlayed, fromSrc: a.src.slice(60,140), toSrc: targetSrc.slice(60,140) });
+    if (a.src === targetSrc) return;
     // 换曲/换 DJ 稿：取消上一首的待重试，重置重试计数。
     if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     retryCountRef.current = 0;
@@ -400,18 +399,16 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     toGain.gain.setValueAtTime(0, t0);
     toGain.gain.linearRampToValueAtTime(volume, t1);
 
-    console.log('[pd] startCrossfade', { fadeDurMs, active: activeAudio, idx });
     crossfadingRef.current = true;
     toAudio.play().catch((err) => console.warn('[player] crossfade play rejected:', err));
 
     if (swapTimeoutRef.current) clearTimeout(swapTimeoutRef.current);
     swapTimeoutRef.current = setTimeout(() => {
-      console.log('[pd] crossfade-setTimeout-fire', { active: activeAudio, idx });
       swapTimeoutRef.current = null;
       crossfadingRef.current = false;
       try { fromAudio?.pause(); } catch { /* ignore */ }
       setActiveAudio((cur) => cur === 'A' ? 'B' : 'A');
-      setIdx((i) => { console.log('[pd] setTimeout->setIdx', { from: i, to: i + 1 }); return i + 1; });
+      setIdx((i) => i + 1);
     }, fadeDurMs);
   }
 
@@ -435,7 +432,6 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     const a = getActive();
     const played = a?.currentTime || 0;
     const total  = a?.duration   || 0;
-    console.log('[pd] onEnded', { active: activeAudio, idx, played: Math.round(played*10)/10, total: Math.round(total*10)/10, djPlayed, crossfading: crossfadingRef.current });
     if (!djPlayed) {
       setDjPlayed(true);  // DJ 结束，下一个 effect 会播 queue[0]
       return;
@@ -443,10 +439,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     // 抑制 crossfade 期间的虚假 ended：fade out 的 audio 元素以 gain=0 继续
     // 推进 currentTime，最终自然触发 'ended'。此时 startCrossfade 的 setTimeout
     // 才是 idx 推进的唯一权威——这里 advance 会让 idx 跳 2 + 打断淡入的 audioB。
-    if (crossfadingRef.current) {
-      console.log('[pd] onEnded suppressed (crossfading)');
-      return;
-    }
+    if (crossfadingRef.current) return;
     // 防守虚假 `ended`：只有 played 很接近 total 时才认为是真的播完。
     //   - played < 1s 覆盖 src 重赋 abort 的老情况
     //   - played < total - 1s 覆盖 CDN 流被截断、解码器在中途遇到 EOF
@@ -470,13 +463,11 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
       });
     }
     if (idx + 1 < queue.length) {
-      console.log('[pd] onEnded->setIdx', { from: idx, to: idx + 1 });
       setIdx(idx + 1);
     } else if (queue.length > 0) {
       // 到队列末尾：请求 autoplay 续杯。不再用 fire-once 的 ref 锁死——如果
       // autoplay 失败，用户可以手动点 next 再触发一次（App 里的 inflight ref
       // 会去掉同一时刻的重复请求）。'end' = 节目自然过场，可以放 DJ 串场。
-      console.log('[pd] onEnded->autoplay-request');
       onAutoplayRequest?.('end');
     }
   }
@@ -523,7 +514,6 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     console.warn(`[player] giving up after ${retryCountRef.current} retries; advancing`);
     retryCountRef.current = 0;
     if (idx + 1 < queue.length) {
-      console.log('[pd] onError->setIdx', { from: idx, to: idx + 1 });
       setIdx(idx + 1);
     } else if (queue.length > 0) {
       // 队尾失败也要拿新队列——否则 NCM URL 过期后就静默停了。'error' 让 App
