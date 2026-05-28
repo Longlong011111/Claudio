@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ClockHero from './player/ClockHero.jsx';
+import CharmanderDeck from './player/CharmanderDeck.jsx';
 import TrackMeta from './player/TrackMeta.jsx';
 import TrackData from './player/TrackData.jsx';
 import ProgressBar from './player/ProgressBar.jsx';
@@ -644,7 +645,16 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
         </div>
       </div>
 
-      <ClockHero isPlaying={isPlaying} />
+      <div className="player-hero">
+        {mode === 'dj'
+          ? <CharmanderDeck
+              isPlaying={isPlaying}
+              bpm={(queue[idx]?.bpm && queue[idx].bpm > 0) ? queue[idx].bpm : null}
+              isDjSpeaking={!djPlayed && !!djAudioUrl}
+            />
+          : <ClockHero isPlaying={isPlaying} />
+        }
+      </div>
 
       <div className="player-divider"></div>
 
