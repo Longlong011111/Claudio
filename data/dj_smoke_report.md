@@ -87,3 +87,45 @@ Generated: 2026-05-23 23:19:10
 
 **Subjective**: switch to mode='dj' is sticky on rank server's prefs read; the
 exact musical feel needs a full listening session (V3 will polish).
+
+
+## 8. V2.5.2 DJ Mode CORS fix + crossfade race fix verified (manual E2E)
+
+**V2.5.2 commits shipped**: `32cead6` audio_proxy_route + `3bf917b` bad_url test +
+Cache-Control + `4e17b85` chat_route wrapAudioUrl + `6e9ef9f` Player crossOrigin
++ `c20f1c5` absoluteUrl(track.url) + `4dde25d` crossfade race fix + `3079534`
+debug-log cleanup.
+
+**CORS layer (V2.5.2 Task 1-3)**
+- `/api/audio/proxy?url=...` route streams NCM CDN with `Access-Control-Allow-Origin: *`,
+  Range pass-through, NCM-host whitelist (SSRF guard). Cache-Control forwarded too.
+- chat_route rewrites every NCM track url to the local proxy; non-NCM urls
+  (e.g. /tts/) pass through untouched.
+- Player.jsx `<audio>` tags carry `crossOrigin="anonymous"` so Web Audio's
+  `createMediaElementSource()` no longer outputs zeros for proxied audio.
+- Bonus fix landed during E2E (`c20f1c5`): main playback effect + crossfade
+  preload + retry-on-error all run `absoluteUrl(track.url)` so relative proxy
+  paths resolve against Node origin (8080), not Vite dev origin (5173).
+
+**Crossfade race fix (V2.5.2 Task 4 follow-up)** — found via systematic-debugging
+on intermittent "fade out → second song intro → paused → jumps to third song":
+- Root cause (confirmed by `[pd]` instrumentation logs): fading-out audio
+  element keeps playing at gain=0 and naturally fires `'ended'` near total
+  duration, racing `startCrossfade`'s setTimeout. Both call `setIdx(+1)` →
+  idx jumps by 2 → audioB src gets stomped mid-fade → silent paused-at-0.
+- Fix in `4dde25d`: `crossfadingRef` guards onEnded; `swapTimeoutRef` lets
+  the crossfade effect cancel the pending swap if deps change; setTimeout
+  explicitly pauses the outgoing audio.
+- Verified by user (2026-05-28): two clean idx 0→1 and 1→2 cycles, each
+  with `onEnded suppressed (crossfading)` followed by `setTimeout->setIdx`
+  as the sole advance, `main-effect skip (same src)` confirming audioB
+  was not re-set mid-fade.
+
+**Known limitations carried forward**
+- After long stretches of no user interaction, Chromium can still gate
+  subsequent `audio.play()` under cross-origin autoplay policy (sticky
+  activation should help but isn't perfectly stable on Electron + Vite
+  dev mode). A one-time "tap to resume" affordance + same-origin via
+  Vite proxy in prod build is V2.5.3 backlog.
+- NCM CDN URLs expire ~30min; the proxy doesn't currently refresh them
+  on 4xx — a long pause then resume can hit expired-URL silence.
