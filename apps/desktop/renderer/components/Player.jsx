@@ -57,6 +57,16 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
   // NCM CDN 偶发 502：同 URL 给两次重试再 advance。计数在换曲/启播成功时归零。
   const retryCountRef = useRef(0);
   const retryTimerRef = useRef(null);
+  // Crossfade race guard: while a fade is in-flight, the outgoing audio
+  // element keeps playing (gain=0) and will naturally fire 'ended' near
+  // total duration. Without this flag, onEnded would advance idx and the
+  // setTimeout below would advance it again → idx jumps by 2 + audioB.src
+  // gets stomped mid-fade. Set true at startCrossfade, false in its setTimeout.
+  const crossfadingRef = useRef(false);
+  // Handle for the swap+advance setTimeout in startCrossfade so deps changes
+  // (user pressed next, autoplay returned early, mode flipped) can cancel
+  // the pending advance and avoid double-bumping idx.
+  const swapTimeoutRef = useRef(null);
   // Lyrics: [{ts_ms, text}] | null。null = 未加载/无歌词；空数组 = 已确认无 LRC。
   const [lyrics, setLyrics] = useState(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
@@ -360,6 +370,14 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     return () => {
       if (fadeTimerRef.current) clearInterval(fadeTimerRef.current);
       fadeTimerRef.current = null;
+      // If a fade was already in-flight and deps changed (user pressed next /
+      // new queue / mode flip), cancel the pending swap+advance to avoid
+      // double-bumping idx after the new effect already established the right state.
+      if (swapTimeoutRef.current) {
+        clearTimeout(swapTimeoutRef.current);
+        swapTimeoutRef.current = null;
+        crossfadingRef.current = false;
+      }
     };
   }, [mode, idx, queue, djPlayed]);
 
@@ -370,6 +388,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     const t1       = t0 + fadeDurMs / 1000;
     const fromGain = getActiveGain();
     const toGain   = getInactiveGain();
+    const fromAudio = getActive();
     const toAudio  = getInactive();
     if (!fromGain || !toGain || !toAudio) return;
 
@@ -382,10 +401,15 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     toGain.gain.linearRampToValueAtTime(volume, t1);
 
     console.log('[pd] startCrossfade', { fadeDurMs, active: activeAudio, idx });
+    crossfadingRef.current = true;
     toAudio.play().catch((err) => console.warn('[player] crossfade play rejected:', err));
 
-    setTimeout(() => {
+    if (swapTimeoutRef.current) clearTimeout(swapTimeoutRef.current);
+    swapTimeoutRef.current = setTimeout(() => {
       console.log('[pd] crossfade-setTimeout-fire', { active: activeAudio, idx });
+      swapTimeoutRef.current = null;
+      crossfadingRef.current = false;
+      try { fromAudio?.pause(); } catch { /* ignore */ }
       setActiveAudio((cur) => cur === 'A' ? 'B' : 'A');
       setIdx((i) => { console.log('[pd] setTimeout->setIdx', { from: i, to: i + 1 }); return i + 1; });
     }, fadeDurMs);
@@ -411,9 +435,16 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     const a = getActive();
     const played = a?.currentTime || 0;
     const total  = a?.duration   || 0;
-    console.log('[pd] onEnded', { active: activeAudio, idx, played: Math.round(played*10)/10, total: Math.round(total*10)/10, djPlayed });
+    console.log('[pd] onEnded', { active: activeAudio, idx, played: Math.round(played*10)/10, total: Math.round(total*10)/10, djPlayed, crossfading: crossfadingRef.current });
     if (!djPlayed) {
       setDjPlayed(true);  // DJ 结束，下一个 effect 会播 queue[0]
+      return;
+    }
+    // 抑制 crossfade 期间的虚假 ended：fade out 的 audio 元素以 gain=0 继续
+    // 推进 currentTime，最终自然触发 'ended'。此时 startCrossfade 的 setTimeout
+    // 才是 idx 推进的唯一权威——这里 advance 会让 idx 跳 2 + 打断淡入的 audioB。
+    if (crossfadingRef.current) {
+      console.log('[pd] onEnded suppressed (crossfading)');
       return;
     }
     // 防守虚假 `ended`：只有 played 很接近 total 时才认为是真的播完。
