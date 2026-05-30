@@ -680,46 +680,56 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
 
       {(current || isDj) && (
         <>
-          <ProgressBar
-            current={progress.current}
-            total={progress.total}
-            onSeek={(t) => {
-              const a = getActive();
-              if (a) a.currentTime = t;
-            }}
-          />
+          {/* DJ Mode hands timing + track selection to the DJ — no seek bar,
+              no prev/next/LIST. Listen Mode keeps the full transport. */}
+          {mode !== 'dj' && (
+            <ProgressBar
+              current={progress.current}
+              total={progress.total}
+              onSeek={(t) => {
+                const a = getActive();
+                if (a) a.currentTime = t;
+              }}
+            />
+          )}
 
           <div className="player-controls">
             <div className="ctrls-left">
-              <button
-                className="ctrl-icon"
-                title="previous"
-                onClick={prevTrack}
-                disabled={isDj || idx === 0}
-              >{'⏮︎'}</button>
+              {mode !== 'dj' && (
+                <button
+                  className="ctrl-icon"
+                  title="previous"
+                  onClick={prevTrack}
+                  disabled={isDj || idx === 0}
+                >{'⏮︎'}</button>
+              )}
               <button
                 className="ctrl-icon ctrl-icon-play"
                 title={isPlaying ? 'pause' : 'play'}
                 onClick={togglePlay}
               >{isPlaying ? '⏸︎' : '▶︎'}</button>
-              <button
-                className="ctrl-icon"
-                title="next"
-                onClick={nextTrack}
-                disabled={isDj}
-              >{'⏭︎'}</button>
+              {mode !== 'dj' && (
+                <button
+                  className="ctrl-icon"
+                  title="next"
+                  onClick={nextTrack}
+                  disabled={isDj}
+                >{'⏭︎'}</button>
+              )}
               <button
                 className={`ctrl-icon ctrl-heart ${hearted ? 'on' : ''}`}
                 title={hearted ? 'unheart' : 'heart this'}
                 onClick={toggleHeart}
                 disabled={isDj || !current}
               >{hearted ? '♥︎' : '♡︎'}</button>
-              <button
-                className={`ctrl-list ${showQueue ? 'active' : ''}`}
-                title={showQueue ? 'hide upcoming' : 'show upcoming'}
-                onClick={() => setShowQueue((v) => !v)}
-                disabled={isDj || queue.length <= idx + 1}
-              >LIST</button>
+              {mode !== 'dj' && (
+                <button
+                  className={`ctrl-list ${showQueue ? 'active' : ''}`}
+                  title={showQueue ? 'hide upcoming' : 'show upcoming'}
+                  onClick={() => setShowQueue((v) => !v)}
+                  disabled={isDj || queue.length <= idx + 1}
+                >LIST</button>
+              )}
             </div>
             <div className="ctrls-right">
               <span className="vol-label">VOL</span>
@@ -733,7 +743,7 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
             </div>
           </div>
 
-          {!isDj && queue.length > idx + 1 && (
+          {mode !== 'dj' && !isDj && queue.length > idx + 1 && (
             <div className={`up-next ${showQueue ? 'open' : ''}`} aria-hidden={!showQueue}>
               <div className="up-next-inner">
                 <div className="up-next-header">UP NEXT · {queue.length - idx - 1} queued</div>
