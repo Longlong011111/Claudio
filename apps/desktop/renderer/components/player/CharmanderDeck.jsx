@@ -25,7 +25,7 @@ export default function CharmanderDeck({ isPlaying, bpm, isDjSpeaking }) {
             style={{ animationDuration: scratchDuration }}
           />
         </div>
-        <CharmanderSvg width={232} height={232} />
+        <CharmanderSvg width={174} height={174} />
       </div>
       <div className={`cd-on-air ${isPlaying ? 'live' : 'idle'}`}>
         <span className="cd-on-air-dot" />ON AIR
