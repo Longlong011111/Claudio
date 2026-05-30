@@ -6,7 +6,9 @@ export default defineConfig({
   root: path.resolve(__dirname, 'renderer'),
   base: './',
   server: {
-    port: 5173,
+    // 5174 (not Vite's default 5173) so Claudio's dev server can run alongside
+    // other Vite apps (e.g. the ielts-dashboard) without an EADDRINUSE clash.
+    port: 5174,
     strictPort: true,
   },
   build: {

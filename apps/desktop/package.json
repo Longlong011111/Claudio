@@ -4,7 +4,7 @@
   "private": true,
   "main": "main/index.js",
   "scripts": {
-    "dev": "concurrently -k -n VITE,ELECTRON -c cyan,magenta \"vite\" \"wait-on tcp:5173 && electron .\"",
+    "dev": "concurrently -k -n VITE,ELECTRON -c cyan,magenta \"vite\" \"wait-on tcp:5174 && electron .\"",
     "dev:vite": "vite",
     "dev:electron": "electron ."
   },
