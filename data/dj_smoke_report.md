@@ -129,3 +129,25 @@ on intermittent "fade out → second song intro → paused → jumps to third so
   Vite proxy in prod build is V2.5.3 backlog.
 - NCM CDN URLs expire ~30min; the proxy doesn't currently refresh them
   on 4xx — a long pause then resume can hit expired-URL silence.
+
+
+## 9. V2.6 DJ Hero Charmander — verified
+
+DJ Mode hero now shows the pixel-art DJ Charmander scratching a CSS-3D-tilted
+vinyl, marker swinging at the current track's BPM. Listen Mode keeps ClockHero.
+
+Layout pinned via the interactive slider tuner (memory: feedback_visual_tuner):
+- charmander 174px, bottom 18, shift +6 (right hand over the marker)
+- vinyl 179px, bottom -36, rotateX(71deg) — ellipse tucked under the figure,
+  collapsed the dead gap to ON AIR
+- .cd-stage 189px (deck scaled 0.75x overall to give chat ~+60px)
+- DJ Mode drops the progress bar + prev/next/LIST; keeps play/pause, heart,
+  volume. Listen Mode transport unchanged.
+- ON AIR green-blink preserved under the deck.
+
+Verified by user: hero renders correctly, vinyl/charmander aligned, chat shows
+~5 messages. No layout jump issues.
+
+Commits: 63cc66d (geometry + control simplify) → 127f709 (gap collapse) →
+fb38066 (0.75x deck scale). Plus 56cdc04 (Vite 5173→5174 to avoid clashing
+with the ielts-dashboard).

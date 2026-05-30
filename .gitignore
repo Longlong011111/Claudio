@@ -36,6 +36,9 @@ data/import/
 # local-only helper/diagnostic scripts (ssh probes, one-off orchestration)
 apps/taste/scripts/_*.py
 
+# superpowers brainstorm visual-companion sessions (transient mockup HTML)
+.superpowers/
+
 # editors
 .vscode/
 .idea/
