@@ -999,7 +999,7 @@ body {
 .cd-stage {
   position: relative;
   width: 100%;
-  height: 300px;
+  height: 252px;
   perspective: 800px;
 }
 
@@ -1007,7 +1007,7 @@ body {
    scratching right hand lands over the vinyl-center marker. */
 .cd-stage .charmander-svg {
   position: absolute;
-  bottom: 70px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(calc(-50% + 8px));
   z-index: 2;
@@ -1017,7 +1017,7 @@ body {
    3D-tilted via rotateX so it looks like a horizontal turntable. */
 .cd-vinyl {
   position: absolute;
-  bottom: 10px;
+  bottom: -48px;
   left: 50%;
   width: 239px;
   height: 239px;
