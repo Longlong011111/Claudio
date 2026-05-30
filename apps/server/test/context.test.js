@@ -128,3 +128,29 @@ describe('context.build DJ mode directives', () => {
     expect(p).toContain('1 say block per 4 tracks');
   });
 });
+
+describe('context.build persona by mode', () => {
+  it('DJ mode prompt carries the DJ persona', () => {
+    const p = build({ userMsg: 'hi', mode: 'dj' });
+    expect(p).toMatch(/radio DJ|personal radio/i);
+  });
+
+  it('Listen mode prompt carries the assistant persona (Chinese)', () => {
+    const p = build({ userMsg: 'hi', mode: 'listen' });
+    expect(p).toContain('私人音乐助理');
+  });
+
+  it('defaults to the assistant persona when mode is omitted', () => {
+    const p = build({ userMsg: 'hi' });
+    expect(p).toContain('私人音乐助理');
+  });
+
+  it('both personas still ship the JSON output schema', () => {
+    const dj = build({ userMsg: 'hi', mode: 'dj' });
+    const listen = build({ userMsg: 'hi', mode: 'listen' });
+    for (const p of [dj, listen]) {
+      expect(p).toMatch(/"say"/);
+      expect(p).toMatch(/"play"/);
+    }
+  });
+});

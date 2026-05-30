@@ -3,9 +3,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PERSONA_PATH = path.resolve(__dirname, '../../user/prompts/dj-persona.md');
+const DJ_PERSONA_PATH        = path.resolve(__dirname, '../../user/prompts/dj-persona.md');
+const ASSISTANT_PERSONA_PATH = path.resolve(__dirname, '../../user/prompts/assistant-persona.md');
 
-const FALLBACK_PERSONA = 'You are Claudio, a personal radio DJ. Keep intros short (1-2 sentences). Return strictly a JSON object.';
+const DJ_FALLBACK_PERSONA = 'You are Claudio, a personal radio DJ. Keep intros short (1-2 sentences). Return strictly a JSON object.';
+const ASSISTANT_FALLBACK_PERSONA = '你是 Claudio——longlong 的私人音乐助理。中文为主，自然随意地聊天；他想听歌时用他的口味挑几首。严格返回一个 JSON 对象。';
 
 const OUTPUT_SCHEMA = `Return ONLY a single JSON object (no markdown fencing, no prose) of shape:
 {
@@ -15,11 +17,14 @@ const OUTPUT_SCHEMA = `Return ONLY a single JSON object (no markdown fencing, no
   "segue":  "<optional short transition line between songs>"
 }`;
 
-function loadPersona() {
+function loadPersona(mode) {
+  const isDj = mode === 'dj';
+  const personaPath = isDj ? DJ_PERSONA_PATH : ASSISTANT_PERSONA_PATH;
+  const fallback    = isDj ? DJ_FALLBACK_PERSONA : ASSISTANT_FALLBACK_PERSONA;
   try {
-    return fs.readFileSync(PERSONA_PATH, 'utf-8').trim();
+    return fs.readFileSync(personaPath, 'utf-8').trim();
   } catch {
-    return FALLBACK_PERSONA;
+    return fallback;
   }
 }
 
@@ -35,7 +40,7 @@ export function build({
   djTalkEvery      = 4,
 }) {
   const effectiveDjTalkEvery = (Number.isInteger(djTalkEvery) && djTalkEvery >= 1) ? djTalkEvery : 4;
-  const persona = loadPersona();
+  const persona = loadPersona(mode);
   const env = [
     `Current time: ${now.toISOString()}`,
     `Weekday: ${now.toLocaleDateString('en-US', { weekday: 'long' })}`,
