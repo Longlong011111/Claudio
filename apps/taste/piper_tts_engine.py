@@ -95,7 +95,17 @@ def synth_wav_bytes(text: str, voice: str | None = None) -> tuple[bytes, str]:
 
     with _lock:
         engine = _load_voice(chosen)
+        sr = int(engine.config.sample_rate)
+        # Prepend 450ms silence so Windows/Bluetooth/Chromium audio pipelines wake
+        # cleanly before the first syllable; append 250ms breath before music starts.
+        lead_silence = b"\x00\x00" * int(sr * 0.45)
+        tail_silence = b"\x00\x00" * int(sr * 0.25)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as wf:
-            engine.synthesize_wav(clean, wf)
+            wf.setframerate(sr)
+            wf.setsampwidth(2)
+            wf.setnchannels(1)
+            wf.writeframes(lead_silence)
+            engine.synthesize_wav(clean, wf, set_wav_format=False)
+            wf.writeframes(tail_silence)
         return buf.getvalue(), chosen

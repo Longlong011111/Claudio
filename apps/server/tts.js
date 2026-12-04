@@ -116,7 +116,7 @@ export async function synth(text, opts = {}) {
   const piperVoice = opts.piperVoice || process.env.CLAUDIO_PIPER_VOICE || '';
   const cacheDir = opts.cacheDir || DEFAULT_CACHE_DIR;
 
-  const piperHash = hashKey(text, `piper|${piperVoice || 'auto'}`);
+  const piperHash = hashKey(text, `piper2|${piperVoice || 'auto'}`);
   const wavFile = `${piperHash}.wav`;
   const wavPath = path.join(cacheDir, wavFile);
 

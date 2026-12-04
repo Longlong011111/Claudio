@@ -304,13 +304,31 @@ export default function Player({ queue, djAudioUrl, onAutoplayRequest, mode = 'l
     if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
     retryCountRef.current = 0;
     a.src = targetSrc;
-    // If Web Audio is already lazily-initialized (DJ mode was activated at some
-    // point), make sure the context isn't stuck suspended.
+    a.currentTime = 0;
+    a.load();
+    // Ensure active GainNode is back at full target volume (in case a prior
+    // crossfade ramp touched it) and wait for AudioContext.resume() before play()
+    // so the opening words of a DJ intro aren't swallowed silently.
     const ctx = audioCtxRef.current;
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().catch((err) => console.warn('[player] audioCtx resume failed:', err));
+    const activeGain = getActiveGain();
+    if (ctx && activeGain) {
+      try {
+        activeGain.gain.cancelScheduledValues(ctx.currentTime);
+        activeGain.gain.setValueAtTime(volume, ctx.currentTime);
+      } catch { /* ignore */ }
     }
-    a.play().catch((err) => console.warn('[player] play rejected:', err));
+    const startPlay = () => {
+      if (a.src !== targetSrc) return;
+      a.play().catch((err) => console.warn('[player] play rejected:', err));
+    };
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().then(startPlay, (err) => {
+        console.warn('[player] audioCtx resume failed:', err);
+        startPlay();
+      });
+    } else {
+      startPlay();
+    }
   }, [queue, idx, djAudioUrl, djPlayed, activeAudio]);
 
   // DJ mode: preload next track + schedule crossfade timer.
