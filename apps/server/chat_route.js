@@ -27,6 +27,24 @@ function wrapAudioUrl(rawUrl) {
   return rawUrl;
 }
 
+/**
+ * Normalize NCM album cover URLs to a compact 200x200 HTTPS thumbnail and route
+ * through our local proxy so Electron loads covers directly via Node (avoiding
+ * broken images caused by 1.5MB HTTP covers failing through system proxy).
+ */
+function wrapCoverUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    if (NCM_HOST_RE.test(u.hostname)) {
+      u.protocol = 'https:';
+      if (!u.searchParams.has('param')) u.searchParams.set('param', '200y200');
+      return `/api/audio/proxy?url=${encodeURIComponent(u.toString())}`;
+    }
+  } catch { /* leave non-URLs (e.g. test fixtures) untouched */ }
+  return rawUrl;
+}
+
 function artistOf(song) {
   const list = song.ar ?? song.artists ?? [];
   return list.map(a => a.name).filter(Boolean).join(', ');
@@ -59,7 +77,7 @@ async function buildDjQueue(ranked, queue, inspirationPool, wantN) {
       song_id: sid,
       name:    poolEntry.name,
       artist:  poolEntry.artist,
-      cover:   poolEntry.cover,
+      cover:   wrapCoverUrl(poolEntry.cover),
       url:     wrapAudioUrl(url),
       query:   null,
       rank_score: r.score,
@@ -172,31 +190,51 @@ export function registerChat(app, db, opts = {}) {
           .map((p) => String(p.song_id)))
       : null;
 
+    // Start TTS synthesis immediately in parallel with NCM search + rerank.
+    const sayText = brainOut.say?.trim();
+    const ttsPromise = sayText
+      ? (async () => {
+          const tTts = Date.now();
+          try {
+            const res = await synthTts(sayText);
+            mark('tts_ms', tTts);
+            const file = res?.file || (res?.hash ? `${res.hash}.mp3` : null);
+            return file ? `/tts/${file}` : null;
+          } catch (err) {
+            mark('tts_ms', tTts);
+            console.error('[chat] tts_synth_failed:', err?.message || err);
+            return null;
+          }
+        })()
+      : Promise.resolve(null);
+
     const tNcm = Date.now();
-    const queue = [];
-    timing.play_picks = (brainOut.play ?? []).length;
-    for (const item of brainOut.play ?? []) {
-      if (!item?.query) continue;
-      const songs = await search(item.query).catch(() => []);
-      if (!songs.length) continue;
-      let s = null;
-      for (const candidate of songs) {
-        if (recentSongIds && recentSongIds.has(String(candidate.id))) continue;
-        s = candidate;
-        break;
-      }
-      if (!s) continue;
-      const url = await songUrl(s.id).catch(() => null);
-      if (!url) continue;
-      queue.push({
-        song_id: String(s.id),
-        name:    s.name,
-        artist:  artistOf(s),
-        cover:   s.album?.picUrl ?? s.al?.picUrl ?? null,
-        url:     wrapAudioUrl(url),
-        query:   item.query,
-      });
-    }
+    const playItems = (brainOut.play ?? []).filter((item) => item?.query);
+    timing.play_picks = playItems.length;
+    const resolvedItems = await Promise.all(
+      playItems.map(async (item) => {
+        const songs = await search(item.query).catch(() => []);
+        if (!songs.length) return null;
+        let s = null;
+        for (const candidate of songs) {
+          if (recentSongIds && recentSongIds.has(String(candidate.id))) continue;
+          s = candidate;
+          break;
+        }
+        if (!s) return null;
+        const url = await songUrl(s.id).catch(() => null);
+        if (!url) return null;
+        return {
+          song_id: String(s.id),
+          name:    s.name,
+          artist:  artistOf(s),
+          cover:   wrapCoverUrl(s.album?.picUrl ?? s.al?.picUrl ?? null),
+          url:     wrapAudioUrl(url),
+          query:   item.query,
+        };
+      })
+    );
+    const queue = resolvedItems.filter(Boolean);
     mark('ncm_ms', tNcm);
 
     // Build pool_order map from inspirationPool so unknown candidates rank deterministically.
@@ -242,18 +280,7 @@ export function registerChat(app, db, opts = {}) {
     }
     orderedQueue = decorateWithAudioMeta(orderedQueue, tasteDb);
 
-    let dj_audio_url = null;
-    const sayText = brainOut.say?.trim();
-    if (sayText) {
-      const tTts = Date.now();
-      try {
-        const { hash } = await synthTts(sayText);
-        dj_audio_url = `/tts/${hash}.mp3`;
-      } catch (err) {
-        console.error('[chat] tts_synth_failed:', err?.message || err);
-      }
-      mark('tts_ms', tTts);
-    }
+    const dj_audio_url = await ttsPromise;
 
     timing.total_ms = Date.now() - t0;
     console.error('[chat-timing]', JSON.stringify(timing));
