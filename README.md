@@ -16,13 +16,21 @@
 
 ---
 
-## 🖼️ 界面预览
+## 🎬 实机演示与界面预览
 
 <div align="center">
 
-| 启动欢迎页 · 模式选择 | 主界面 · 播放器与 AI 对话 |
-| :---: | :---: |
-| <img src="docs/assets/claudio-welcome.png" width="320" alt="Claudio Welcome Card" /> | <img src="docs/assets/claudio-player.png" width="320" alt="Claudio Player and Chat" /> |
+<img src="docs/assets/claudio-demo.gif" width="340" alt="Claudio Live Demo — Welcome, DJ Mode, DeepSeek Chat, Album Cover & Live Lyrics" />
+
+<br />
+
+🔊 **完整带声音高清演示视频（含 Piper 神经男声 DJ 口播 + 音乐播放）**：[点击下载/观看 `claudio-demo.mp4`（v2.7.0 Release）](https://github.com/Longlong011111/Claudio/releases/download/v2.7.0/claudio-demo.mp4)
+
+<br />
+
+| 启动欢迎页 · 模式选择 | DJ Mode · 小火龙打碟机 | Listen Mode · 时钟与对话 |
+| :---: | :---: | :---: |
+| <img src="docs/assets/claudio-welcome.png" width="240" alt="Claudio Welcome Card" /> | <img src="docs/assets/claudio-dj-mode.png" width="240" alt="Claudio DJ Mode" /> | <img src="docs/assets/claudio-player.png" width="240" alt="Claudio Listen Mode" /> |
 
 </div>
 
