@@ -4,16 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CACHE_DIR = path.resolve(__dirname, '../../data/cache/tts');
 
 export const DEFAULT_VOICE = 'en-GB-RyanNeural';
 const DEFAULT_FORMAT = OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3;
-const EDGE_COOLDOWN_MS = 10 * 60 * 1000;
-const EDGE_TIMEOUT_MS = 8000;
+const RANK_URL = process.env.CLAUDIO_RANK_URL || 'http://127.0.0.1:5179';
+const PIPER_TIMEOUT_MS = Number(process.env.CLAUDIO_PIPER_TIMEOUT_MS ?? 10000);
+const EDGE_TIMEOUT_MS = 6000;
+const COOLDOWN_MS = 10 * 60 * 1000;
 
+let piperUnavailableUntil = 0;
 let edgeUnavailableUntil = 0;
 let cachedProxy;
 
@@ -40,6 +43,29 @@ function makeAgent() {
 
 function hashKey(text, voice) {
   return crypto.createHash('md5').update(`${voice}|${text}`).digest('hex');
+}
+
+async function synthPiper(text, filePath, piperVoice) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PIPER_TIMEOUT_MS);
+  try {
+    const body = piperVoice ? { text, voice: piperVoice } : { text };
+    const res = await fetch(`${RANK_URL}/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(`piper http ${res.status}: ${msg.slice(0, 120)}`);
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0) throw new Error('piper produced empty wav');
+    fs.writeFileSync(filePath, buf);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function synthEdge(text, voice, filePath, agent) {
@@ -78,93 +104,60 @@ async function synthEdge(text, voice, filePath, agent) {
 }
 
 /**
- * Offline Windows SAPI fallback using System.Speech.Synthesis.
- * Text and output path are passed strictly via environment variables (no shell interpolation).
- */
-function synthWindowsSapi(text, filePath) {
-  return new Promise((resolve, reject) => {
-    if (process.platform !== 'win32') {
-      return reject(new Error('windows SAPI fallback only available on win32'));
-    }
-    const wantsZh = /[\u4e00-\u9fff]/.test(text);
-    const culturePrefix = wantsZh ? 'zh' : 'en';
-    const psScript = [
-      'Add-Type -AssemblyName System.Speech',
-      '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-      `$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name.ToLower().StartsWith('${culturePrefix}') } | Select-Object -First 1`,
-      'if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }',
-      '$s.Rate = 1',
-      '$s.SetOutputToWaveFile($env:CLAUDIO_TTS_OUT)',
-      '$s.Speak($env:CLAUDIO_TTS_TEXT)',
-      '$s.Dispose()',
-    ].join('; ');
-
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', psScript],
-      {
-        env: { ...process.env, CLAUDIO_TTS_TEXT: text, CLAUDIO_TTS_OUT: filePath },
-        timeout: 15000,
-        windowsHide: true,
-      },
-      (err) => {
-        if (err) {
-          try { fs.unlinkSync(filePath); } catch {}
-          return reject(err);
-        }
-        if (!fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
-          try { fs.unlinkSync(filePath); } catch {}
-          return reject(new Error('sapi produced empty wav'));
-        }
-        resolve();
-      }
-    );
-  });
-}
-
-/**
- * 合成 TTS 到缓存文件。优先 Edge TTS（mp3），若服务端 403/不可达则自动降级到 Windows 离线 SAPI（wav），
- * 并在 10 分钟内跳过故障端点以降低延迟。
+ * 合成 TTS 到缓存文件。
+ * 优先调用本地常驻的 Piper VITS 开源神经网络语音服务（:5179/tts，中/英神经声线，离线无 403）；
+ * 若 Piper 不可用则自动回退到 Edge TTS（msedge-tts）。
  * @param {string} text
- * @param {{voice?: string, cacheDir?: string, agent?: any}} [opts]
+ * @param {{voice?: string, piperVoice?: string, cacheDir?: string, agent?: any}} [opts]
  * @returns {Promise<{path: string, hash: string, file: string, cached: boolean}>}
  */
 export async function synth(text, opts = {}) {
   const voice = opts.voice || DEFAULT_VOICE;
+  const piperVoice = opts.piperVoice || process.env.CLAUDIO_PIPER_VOICE || '';
   const cacheDir = opts.cacheDir || DEFAULT_CACHE_DIR;
-  const hash = hashKey(text, voice);
-  const mp3File = `${hash}.mp3`;
-  const mp3Path = path.join(cacheDir, mp3File);
-  const wavHash = hashKey(text, `sapi|${voice}`);
-  const wavFile = `${wavHash}.wav`;
+
+  const piperHash = hashKey(text, `piper|${piperVoice || 'auto'}`);
+  const wavFile = `${piperHash}.wav`;
   const wavPath = path.join(cacheDir, wavFile);
 
+  const edgeHash = hashKey(text, voice);
+  const mp3File = `${edgeHash}.mp3`;
+  const mp3Path = path.join(cacheDir, mp3File);
+
   try {
+    if (fs.existsSync(wavPath) && fs.statSync(wavPath).size > 0) {
+      return { path: wavPath, hash: piperHash, file: wavFile, cached: true };
+    }
     if (fs.existsSync(mp3Path) && fs.statSync(mp3Path).size > 0) {
-      return { path: mp3Path, hash, file: mp3File, cached: true };
+      return { path: mp3Path, hash: edgeHash, file: mp3File, cached: true };
     }
   } catch { /* fall through */ }
 
   fs.mkdirSync(cacheDir, { recursive: true });
 
-  const skipEdge = Date.now() < edgeUnavailableUntil;
-  if (!skipEdge) {
+  // 1. Primary: Local Piper VITS neural TTS (high quality, offline, warm in apps/taste)
+  if (Date.now() >= piperUnavailableUntil) {
     try {
-      const agent = opts.agent !== undefined ? opts.agent : makeAgent();
-      await synthEdge(text, voice, mp3Path, agent);
-      return { path: mp3Path, hash, file: mp3File, cached: false };
-    } catch (edgeErr) {
-      edgeUnavailableUntil = Date.now() + EDGE_COOLDOWN_MS;
-      console.warn(`[tts] edge failed (${edgeErr?.message || edgeErr}); falling back to offline SAPI for 10min`);
+      await synthPiper(text, wavPath, piperVoice || undefined);
+      return { path: wavPath, hash: piperHash, file: wavFile, cached: false };
+    } catch (err) {
+      // Short cooldown on transient startup race (15s), longer on explicit 503 (10min)
+      const is503 = /http 503/.test(String(err?.message || ''));
+      piperUnavailableUntil = Date.now() + (is503 ? COOLDOWN_MS : 15000);
+      console.warn(`[tts] piper unavailable (${err?.message || err}); trying Edge TTS fallback`);
     }
   }
 
+  // 2. Fallback: Edge TTS
+  if (Date.now() < edgeUnavailableUntil) {
+    throw new Error('tts_all_engines_cooling_down');
+  }
   try {
-    if (fs.existsSync(wavPath) && fs.statSync(wavPath).size > 0) {
-      return { path: wavPath, hash: wavHash, file: wavFile, cached: true };
-    }
-  } catch { /* fall through */ }
-
-  await synthWindowsSapi(text, wavPath);
-  return { path: wavPath, hash: wavHash, file: wavFile, cached: false };
+    const agent = opts.agent !== undefined ? opts.agent : makeAgent();
+    await synthEdge(text, voice, mp3Path, agent);
+    return { path: mp3Path, hash: edgeHash, file: mp3File, cached: false };
+  } catch (err) {
+    edgeUnavailableUntil = Date.now() + COOLDOWN_MS;
+    throw err;
+  }
 }

@@ -20,8 +20,20 @@ const _song_detail     = ncm.song_detail;
 
 let currentCookie = '';
 const LEGACY_COOLDOWN_MS = 10 * 60 * 1000;
+const NCM_CALL_TIMEOUT_MS = Number(process.env.CLAUDIO_NCM_TIMEOUT_MS ?? 4500);
+const NCM_DETAIL_TIMEOUT_MS = Number(process.env.CLAUDIO_NCM_DETAIL_TIMEOUT_MS ?? 2500);
 let preferLegacySearchUntil = 0;
 let preferLegacySongUrlUntil = 0;
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label}_timeout_${ms}ms`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 /** @param {string} cookie */
 export function setCookie(cookie) {
@@ -44,10 +56,10 @@ export async function search(keywords) {
   let r;
   if (canFallback && Date.now() < preferLegacySearchUntil) {
     usedLegacy = true;
-    r = await _legacySearch({ keywords, cookie: currentCookie });
+    r = await withTimeout(_legacySearch({ keywords, cookie: currentCookie }), NCM_CALL_TIMEOUT_MS, 'ncm_search');
   } else {
     try {
-      r = await _search({ keywords, cookie: currentCookie });
+      r = await withTimeout(_search({ keywords, cookie: currentCookie }), NCM_CALL_TIMEOUT_MS, 'ncm_cloudsearch');
       if (r?.body?.code && r.body.code !== 200) {
         throw new Error(`ncm_search_code_${r.body.code}`);
       }
@@ -55,7 +67,7 @@ export async function search(keywords) {
       if (canFallback) {
         preferLegacySearchUntil = Date.now() + LEGACY_COOLDOWN_MS;
         usedLegacy = true;
-        r = await _legacySearch({ keywords, cookie: currentCookie });
+        r = await withTimeout(_legacySearch({ keywords, cookie: currentCookie }), NCM_CALL_TIMEOUT_MS, 'ncm_search');
       } else {
         throw err;
       }
@@ -67,10 +79,14 @@ export async function search(keywords) {
     const needCover = songs.slice(0, 3).filter((s) => !(s.al?.picUrl || s.album?.picUrl));
     if (needCover.length > 0) {
       try {
-        const det = await _song_detail({
-          ids: needCover.map((s) => s.id).join(','),
-          cookie: currentCookie,
-        });
+        const det = await withTimeout(
+          _song_detail({
+            ids: needCover.map((s) => s.id).join(','),
+            cookie: currentCookie,
+          }),
+          NCM_DETAIL_TIMEOUT_MS,
+          'ncm_song_detail'
+        );
         const picById = new Map(
           (det?.body?.songs ?? []).map((d) => [String(d.id), d.al?.picUrl ?? null])
         );
@@ -91,11 +107,15 @@ export async function search(keywords) {
 export async function songUrl(id) {
   const hasLegacy = typeof song_url_legacy === 'function';
   if (hasLegacy && Date.now() < preferLegacySongUrlUntil) {
-    const r2 = await song_url_legacy({ id, cookie: currentCookie });
+    const r2 = await withTimeout(song_url_legacy({ id, cookie: currentCookie }), NCM_CALL_TIMEOUT_MS, 'ncm_song_url');
     return r2?.body?.data?.[0]?.url ?? null;
   }
   try {
-    const r = await song_url_v1({ id, level: 'standard', cookie: currentCookie });
+    const r = await withTimeout(
+      song_url_v1({ id, level: 'standard', cookie: currentCookie }),
+      NCM_CALL_TIMEOUT_MS,
+      'ncm_song_url_v1'
+    );
     const url = r?.body?.data?.[0]?.url ?? null;
     if (url) return url;
     if (r?.body?.code && r.body.code !== 200) {
@@ -104,12 +124,12 @@ export async function songUrl(id) {
   } catch (err) {
     if (!hasLegacy) throw err;
     preferLegacySongUrlUntil = Date.now() + LEGACY_COOLDOWN_MS;
-    const r2 = await song_url_legacy({ id, cookie: currentCookie });
+    const r2 = await withTimeout(song_url_legacy({ id, cookie: currentCookie }), NCM_CALL_TIMEOUT_MS, 'ncm_song_url');
     return r2?.body?.data?.[0]?.url ?? null;
   }
   if (hasLegacy) {
     try {
-      const r2 = await song_url_legacy({ id, cookie: currentCookie });
+      const r2 = await withTimeout(song_url_legacy({ id, cookie: currentCookie }), NCM_CALL_TIMEOUT_MS, 'ncm_song_url');
       return r2?.body?.data?.[0]?.url ?? null;
     } catch { /* fall through to null */ }
   }

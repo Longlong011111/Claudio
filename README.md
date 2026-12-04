@@ -42,7 +42,7 @@
 - **DJ Mode（电台打碟模式）**：
   - 像素风小火龙打碟机（`CharmanderDeck`），黑胶唱片与搓碟动画随当前曲目 **BPM 实时同步**，配 `ON AIR` 呼吸指示灯。
   - 基于 **Web Audio API** 实现双音轨无缝 **Crossfade** 淡入淡出切歌。
-  - 英文电台 DJ 风格语音播报（Edge TTS 合成 + 本地 MD5 缓存，避免重复合成）。
+  - 英文电台 DJ 风格语音播报（优先本地开源 **Piper VITS** 神经网络声线 `en_US-ryan-high` / `zh_CN-huayan-medium`，自动回退 Edge TTS，带本地缓存）。
 - **Listen Mode（日常听歌 & 私人助理模式）**：
   - 复古点阵时钟主视觉 + 可动态展开的实时 LRC 滚动歌词栏（窗口高度自适应弹性伸缩）。
   - 切换为自然随性的**中文私人音乐助理人格**，支持闲聊吐槽与场景化推歌。
@@ -82,7 +82,7 @@ flowchart TB
         Brain["Brain Adapter<br/>DeepSeek / OpenAI 兼容 API / Claude Code CLI"]
         NCM["NeteaseCloudMusicApi<br/>扫码登录 · 搜索 · 歌词 · 相似召回 · 红心同步"]
         Proxy["Audio CORS Proxy (/api/audio/proxy)<br/>SSRF 白名单 + Range 透传"]
-        TTS["Edge TTS + 本地 MP3 缓存"]
+        TTS["Neural TTS<br/>Piper VITS 本地神经语音 + Edge TTS 回退"]
     end
 
     subgraph Taste["品味与精排服务 · Python (apps/taste :5179)"]
@@ -133,7 +133,7 @@ flowchart TB
 |---|---|---|
 | **桌面端** | Electron 30, React 18, Vite 5, Web Audio API | 无边框透明悬浮窗、像素风 SVG/3D CSS 动效、跨曲 Crossfade |
 | **后端中枢** | Node.js (ESM), Express 4, `ws`, `better-sqlite3` | 意图编排、LLM 适配、本地状态管理、音频流代理 |
-| **AI 与音源** | DeepSeek / OpenAI 兼容 API / Claude Code CLI, `NeteaseCloudMusicApi`, `msedge-tts` | 可插拔多模型结构化编排、扫码鉴权与音乐检索、本地缓存语音合成 |
+| **AI 与音源** | DeepSeek / OpenAI 兼容 API / Claude Code CLI, `NeteaseCloudMusicApi`, Piper VITS / `msedge-tts` | 可插拔多模型结构化编排、扫码鉴权与音乐检索、本地神经语音合成 |
 | **推荐与 DSP** | Python 3.11+, NumPy, `librosa`, `soundfile`, SQLite | 1042 维特征向量、时间衰减画像、Camelot/BPM/能量 DJ 精排 |
 | **测试体系** | Vitest, Supertest, `node --test`, pytest, httpx | 路由集成测试、精排与调性算法测试、前端工具函数单测 |
 

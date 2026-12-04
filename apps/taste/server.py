@@ -35,8 +35,10 @@ import numpy as np
 
 # Enable `from build_profile import build_profile` for /rebuild.
 sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).parent))
 from build_profile import build_profile as _build_profile  # noqa: E402
 from camelot import compat as camelot_compat  # noqa: E402
+import piper_tts_engine as _piper_tts  # noqa: E402
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -484,6 +486,28 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"status": "scheduled"})
             return
 
+        if path == "/tts":
+            text = body.get("text")
+            if not text or not isinstance(text, str) or not text.strip():
+                self._send(400, {"error": "text is required"})
+                return
+            voice = body.get("voice") if isinstance(body.get("voice"), str) else None
+            if not _piper_tts.is_available():
+                self._send(503, {"error": "piper_tts_unavailable"})
+                return
+            try:
+                wav_bytes, used_voice = _piper_tts.synth_wav_bytes(text, voice=voice)
+            except Exception as err:
+                self._send(500, {"error": f"tts failed: {err}"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(wav_bytes)))
+            self.send_header("X-TTS-Voice", used_voice)
+            self.end_headers()
+            self.wfile.write(wav_bytes)
+            return
+
         if path == "/rank":
             cands = body.get("candidates") or []
             if not isinstance(cands, list):
@@ -542,6 +566,8 @@ def main() -> int:
     _backfill_thread = threading.Thread(target=_backfill_loop, daemon=True, name="backfill")
     _backfill_thread.start()
     print("[rank] backfill worker thread started", file=sys.stderr)
+
+    threading.Thread(target=_piper_tts.prewarm, daemon=True, name="tts-prewarm").start()
 
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"[rank] listening on http://{args.host}:{args.port}", file=sys.stderr)
