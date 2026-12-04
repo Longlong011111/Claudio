@@ -32,7 +32,7 @@
 
 **Claudio** 是一个运行在本地桌面的 AI 个人电台与音乐陪伴应用，形态为**赛博复古风悬浮迷你播放器 + 系统托盘常驻**（`Ctrl+Alt+C` 随时呼出）。
 
-它不仅是一个接入大模型的点歌壳，而是一套完整的 **Electron + Node.js + Python 三进程协同系统**：结合 **Claude Code** 自然语言理解、**网易云音乐** 音源、**Edge TTS** 语音口播，以及自研的 **1042 维向量音乐品味画像与 DJ 混音精排引擎**，让 AI 真正理解你的音乐口味，并像专业电台 DJ 一样无缝衔接每一首歌。
+它不仅是一个接入大模型的点歌壳，而是一套完整的 **Electron + Node.js + Python 三进程协同系统**：通过可插拔的 **Brain Provider 适配层**（支持 **DeepSeek API / OpenAI / 任意 OpenAI 兼容接口 / Claude Code CLI**），结合 **网易云音乐** 音源、**Edge TTS** 语音口播，以及自研的 **1042 维向量音乐品味画像与 DJ 混音精排引擎**，让 AI 真正理解你的音乐口味，并像专业电台 DJ 一样无缝衔接每一首歌。
 
 ---
 
@@ -79,7 +79,7 @@ flowchart TB
     subgraph Server["中枢服务 · Node.js Express + WS (apps/server :8080)"]
         Router["REST & WS API<br/>/api/chat · /api/play_event · /api/prefs · /api/lyric"]
         Context["Context Builder<br/>双人格 Prompt + 画像摘要 + 近期对话/播放记忆"]
-        Brain["Brain Adapter<br/>Claude Code CLI (claude -p)"]
+        Brain["Brain Adapter<br/>DeepSeek / OpenAI 兼容 API / Claude Code CLI"]
         NCM["NeteaseCloudMusicApi<br/>扫码登录 · 搜索 · 歌词 · 相似召回 · 红心同步"]
         Proxy["Audio CORS Proxy (/api/audio/proxy)<br/>SSRF 白名单 + Range 透传"]
         TTS["Edge TTS + 本地 MP3 缓存"]
@@ -133,7 +133,7 @@ flowchart TB
 |---|---|---|
 | **桌面端** | Electron 30, React 18, Vite 5, Web Audio API | 无边框透明悬浮窗、像素风 SVG/3D CSS 动效、跨曲 Crossfade |
 | **后端中枢** | Node.js (ESM), Express 4, `ws`, `better-sqlite3` | 意图编排、LLM 适配、本地状态管理、音频流代理 |
-| **AI 与音源** | Claude Code CLI (`claude -p`), `NeteaseCloudMusicApi`, `msedge-tts` | 结构化 JSON 编排、扫码鉴权与音乐检索、本地缓存语音合成 |
+| **AI 与音源** | DeepSeek / OpenAI 兼容 API / Claude Code CLI, `NeteaseCloudMusicApi`, `msedge-tts` | 可插拔多模型结构化编排、扫码鉴权与音乐检索、本地缓存语音合成 |
 | **推荐与 DSP** | Python 3.11+, NumPy, `librosa`, `soundfile`, SQLite | 1042 维特征向量、时间衰减画像、Camelot/BPM/能量 DJ 精排 |
 | **测试体系** | Vitest, Supertest, `node --test`, pytest, httpx | 路由集成测试、精排与调性算法测试、前端工具函数单测 |
 
@@ -172,7 +172,9 @@ Claudio/
 
 - **Node.js** `>= 18`（含 `npm`）
 - **Python** `>= 3.11`（推荐使用 [`uv`](https://docs.astral.sh/uv/) 或标准虚拟环境）
-- **Claude Code CLI**：确保命令行可直接执行 `claude -p` 并已完成登录（Windows 需安装 Git Bash，程序会自动探测路径）
+- **LLM 大脑（任选其一）**：
+  - **DeepSeek / OpenAI / 任意 OpenAI 兼容 API**（推荐，在 `.env` 中配置 `CLAUDIO_BRAIN_PROVIDER=deepseek` 和 `DEEPSEEK_API_KEY` 即可）
+  - **Claude Code CLI**（默认模式，需确保命令行可执行 `claude -p`）
 
 ### 1. 克隆并安装依赖
 
@@ -191,13 +193,23 @@ uv sync
 cd ../..
 ```
 
-### 2. 配置环境变量（可选）
+### 2. 配置环境变量（推荐配置 DeepSeek / OpenAI API）
 
-默认零配置即可启动；如需自定义端口、Python 路径、代理或 DJ 排序参数，可复制模板文件：
+复制模板文件为 `.env`（已被 `.gitignore` 忽略，不会泄露密钥）：
 
 ```bash
 cp .env.example .env
 ```
+
+以 DeepSeek 为例，在 `.env` 中填入：
+
+```env
+CLAUDIO_BRAIN_PROVIDER=deepseek
+DEEPSEEK_API_KEY=sk-your-deepseek-api-key
+CLAUDIO_LLM_MODEL=deepseek-chat
+```
+
+服务端启动时会自动加载根目录 `.env`，也支持切换为 `openai`、`openai_compat`（自定义 `CLAUDIO_LLM_BASE_URL`）或 `claude_code`。
 
 ### 3. 启动应用
 

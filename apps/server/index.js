@@ -15,6 +15,9 @@ import { registerAudioProxy } from './audio_proxy_route.js';
 import { attachWs } from './ws_hub.js';
 import { setCookie } from './ncm_api.js';
 import { loadCookie } from './ncm_auth.js';
+import { loadEnv } from './load_env.js';
+
+loadEnv();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DB_PATH = path.resolve(__dirname, '../../data/state.db');
@@ -73,7 +76,8 @@ export function startServer({
 
   return new Promise((resolve) => {
     server.listen(port, () => {
-      console.log(`[server] listening on :${port}  db=${dbPath}`);
+      const brainProvider = process.env.CLAUDIO_BRAIN_PROVIDER || 'claude_code';
+      console.log(`[server] listening on :${port}  db=${dbPath}  brain=${brainProvider}`);
       resolve({ app, server, db, tasteDb, hub });
     });
   });

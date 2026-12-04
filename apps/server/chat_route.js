@@ -162,7 +162,8 @@ export function registerChat(app, db, opts = {}) {
     }
     mark('brain_ms', tBrain);
 
-    insertConv.run(Date.now(), 'assistant', brainOut.say ?? '', 'claude_code');
+    const activeProvider = process.env.CLAUDIO_BRAIN_PROVIDER || 'claude_code';
+    insertConv.run(Date.now(), 'assistant', brainOut.say ?? '', activeProvider);
 
     // Hard-dedupe queue against last 20 plays for autoplay (existing safety net).
     const recentSongIds = autoplay

@@ -22,4 +22,11 @@ describe('brain_adapter', () => {
     expect(claudeCode.generate).toHaveBeenCalledWith('hi', expect.any(Object));
     expect(out.say).toBe('mocked');
   });
+
+  it('registers deepseek, openai, and openai_compat providers', () => {
+    for (const name of ['deepseek', 'openai', 'openai_compat']) {
+      const p = getProvider(name);
+      expect(typeof p.generate).toBe('function');
+    }
+  });
 });
