@@ -65,9 +65,9 @@ export default function App() {
     } catch { /* persistence is best-effort; UI state is the source of truth */ }
   }
 
-  async function pickMode(next) {
-    await changeMode(next);
+  function pickMode(next) {
     setShowWelcome(false);
+    changeMode(next);
   }
 
   function applyChatResponse(r) {

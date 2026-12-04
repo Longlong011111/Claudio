@@ -7,7 +7,7 @@
 //   - Vite is NOT managed here; in dev it runs via concurrently, in prod
 //     the renderer loads from dist-renderer/ directly.
 
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -107,7 +107,13 @@ function stopAll() {
   for (const proc of [pyProc, nodeProc]) {
     if (!proc || proc.killed) continue;
     try {
-      proc.kill(); // Windows: TerminateProcess; *nix: SIGTERM
+      if (process.platform === 'win32' && proc.pid) {
+        // Windows + shell:true spawns cmd.exe -> node.exe; proc.kill() alone
+        // only terminates cmd.exe and orphans node.exe on port 8080.
+        spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true });
+      } else {
+        proc.kill();
+      }
     } catch (err) {
       console.warn(`[services] kill failed: ${err?.message || err}`);
     }
