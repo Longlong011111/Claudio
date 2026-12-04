@@ -39,9 +39,10 @@ def clean_lyric(lyric: str) -> str:
 
 
 def main() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
-    ap.add_argument("--output",  default="E:/Claudio/data/import/lyrics-batch.jsonl")
+    ap.add_argument("--taste-db", default=str(repo_root / "data" / "taste.db"))
+    ap.add_argument("--output",  default=str(repo_root / "data" / "import" / "lyrics-batch.jsonl"))
     ap.add_argument("--min-chars", type=int, default=10)
     ap.add_argument("--max-chars", type=int, default=8000)
     args = ap.parse_args()

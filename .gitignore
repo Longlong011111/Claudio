@@ -22,6 +22,7 @@ data/*.db-wal
 data/*.db-shm
 data/*.bak
 data/*.npz
+data/_*.json
 data/ncm_cookie.txt
 data/cache/
 data/pids/
@@ -33,8 +34,18 @@ data/import/
 .env
 .env.local
 
-# local-only helper/diagnostic scripts (ssh probes, one-off orchestration)
+# local-only helper/diagnostic scripts & personal workspace docs
 apps/taste/scripts/_*.py
+scripts/generate_resume_doc.py
+*.pdf
+*.docx
+建议/
+/.claude/
+/158271751e59f619fd7225de587fb2f9.jpg
+/15f75d7c4a1052a2d72ea69e08fa436f.jpg
+/766405d5befc90eb117e141b23ab1fdd.jpg
+/d85c0082431acd734c6b6836c9395b21.jpg
+/微信图片_*.png
 
 # superpowers brainstorm visual-companion sessions (transient mockup HTML)
 .superpowers/

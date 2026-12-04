@@ -24,10 +24,11 @@ from expand_lib import (
 
 
 def main() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
+    ap.add_argument("--taste-db", default=str(repo_root / "data" / "taste.db"))
     ap.add_argument("--vocab-out",
-                    default="E:/Claudio/data/cache/features/vocab.json")
+                    default=str(repo_root / "data" / "cache" / "features" / "vocab.json"))
     args = ap.parse_args()
 
     vocab_path = Path(args.vocab_out)

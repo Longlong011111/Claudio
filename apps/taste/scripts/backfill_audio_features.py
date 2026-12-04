@@ -141,8 +141,9 @@ def _count_pending(taste_db: str) -> int:
 
 
 def main() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
+    ap.add_argument("--taste-db", default=str(repo_root / "data" / "taste.db"))
     ap.add_argument("--ncm-base", default="http://127.0.0.1:8080")
     ap.add_argument("--limit", type=int, default=10_000)
     args = ap.parse_args()

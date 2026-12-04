@@ -17,9 +17,10 @@ import numpy as np
 
 
 def main() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
-    ap.add_argument("--input",    default="E:/Claudio/data/import/vectors.npz")
+    ap.add_argument("--taste-db", default=str(repo_root / "data" / "taste.db"))
+    ap.add_argument("--input",    default=str(repo_root / "data" / "import" / "vectors.npz"))
     args = ap.parse_args()
 
     in_path = Path(args.input)

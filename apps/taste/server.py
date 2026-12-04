@@ -39,8 +39,9 @@ from build_profile import build_profile as _build_profile  # noqa: E402
 from camelot import compat as camelot_compat  # noqa: E402
 
 
-DEFAULT_TASTE_DB = os.environ.get("CLAUDIO_TASTE_DB", "E:/Claudio/data/taste.db")
-DEFAULT_STATE_DB = os.environ.get("CLAUDIO_STATE_DB", "E:/Claudio/data/state.db")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_TASTE_DB = os.environ.get("CLAUDIO_TASTE_DB", str(_REPO_ROOT / "data" / "taste.db"))
+DEFAULT_STATE_DB = os.environ.get("CLAUDIO_STATE_DB", str(_REPO_ROOT / "data" / "state.db"))
 DEFAULT_HOST = os.environ.get("CLAUDIO_RANK_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("CLAUDIO_RANK_PORT", "5179"))
 DEFAULT_PROFILE_ID = int(os.environ.get("CLAUDIO_PROFILE_ID", "0"))

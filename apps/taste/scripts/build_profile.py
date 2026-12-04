@@ -23,6 +23,7 @@ import json
 import sqlite3
 import time
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 
@@ -178,9 +179,10 @@ def build_profile(taste_db: str, state_db: str,
 
 
 def main() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--taste-db", default="E:/Claudio/data/taste.db")
-    ap.add_argument("--state-db", default="E:/Claudio/data/state.db")
+    ap.add_argument("--taste-db", default=str(repo_root / "data" / "taste.db"))
+    ap.add_argument("--state-db", default=str(repo_root / "data" / "state.db"))
     ap.add_argument("--profile-id", type=int, default=0)
     ap.add_argument("--now-ms", type=int, default=None,
                     help="override current epoch ms (for reproducible runs)")
