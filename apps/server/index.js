@@ -86,6 +86,14 @@ export function startServer({
 const isDirectRun = !!process.argv[1]
   && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isDirectRun) {
+  // Prevent transient third-party network/WebSocket errors (e.g. NCM ECONNRESET,
+  // Edge TTS 403) from tearing down the local API server mid-request.
+  process.on('unhandledRejection', (reason) => {
+    console.error('[server] unhandledRejection:', reason?.stack || reason);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[server] uncaughtException:', err?.stack || err);
+  });
   const port = Number(process.env.PORT ?? 8080);
   startServer({ port }).catch((err) => {
     console.error('[server] failed to start:', err);

@@ -2,9 +2,12 @@ import * as ncmNs from 'NeteaseCloudMusicApi';
 // CJS interop: when Node loads the CJS module, only the default export is populated.
 // Vitest's mock provides named exports directly. Handle both.
 const ncm = (typeof ncmNs.cloudsearch === 'function' || typeof ncmNs.search === 'function') ? ncmNs : ncmNs.default;
-// 用 cloudsearch 而不是 search —— cloudsearch 响应里直接带 al.picUrl（封面 URL）；老 search 端点没有。
-const _search = ncm.cloudsearch || ncm.search;
+// 用 cloudsearch 优先 —— 响应里直接带 al.picUrl（封面 URL）；若触发 -460 风控则自动降级到老 search 端点。
+const _cloudsearch = ncm.cloudsearch;
+const _legacySearch = ncm.search;
+const _search = _cloudsearch || _legacySearch;
 const song_url_v1 = ncm.song_url_v1;
+const song_url_legacy = ncm.song_url;
 const _like = ncm.like;
 const _simi_song = ncm.simi_song;
 const _lyric = ncm.lyric;
@@ -31,8 +34,42 @@ export function getCookie() {
  * @returns {Promise<Array<{id:number, name:string, ar?:Array<{name:string}>, artists?:Array<{name:string}>}>>}
  */
 export async function search(keywords) {
-  const r = await _search({ keywords, cookie: currentCookie });
-  return r?.body?.result?.songs ?? [];
+  let usedLegacy = false;
+  let r;
+  try {
+    r = await _search({ keywords, cookie: currentCookie });
+    if (r?.body?.code && r.body.code !== 200) {
+      throw new Error(`ncm_search_code_${r.body.code}`);
+    }
+  } catch (err) {
+    if (_cloudsearch && _legacySearch && _legacySearch !== _cloudsearch) {
+      usedLegacy = true;
+      r = await _legacySearch({ keywords, cookie: currentCookie });
+    } else {
+      throw err;
+    }
+  }
+  const songs = r?.body?.result?.songs ?? [];
+  // Legacy search omits cover art; best-effort enrich top 5 via song_detail when available.
+  if (usedLegacy && songs.length > 0 && typeof _song_detail === 'function') {
+    const needCover = songs.slice(0, 5).filter((s) => !(s.al?.picUrl || s.album?.picUrl));
+    if (needCover.length > 0) {
+      try {
+        const det = await _song_detail({
+          ids: needCover.map((s) => s.id).join(','),
+          cookie: currentCookie,
+        });
+        const picById = new Map(
+          (det?.body?.songs ?? []).map((d) => [String(d.id), d.al?.picUrl ?? null])
+        );
+        for (const s of needCover) {
+          const pic = picById.get(String(s.id));
+          if (pic) s.al = { ...(s.al || {}), picUrl: pic };
+        }
+      } catch { /* cover enrichment is best-effort */ }
+    }
+  }
+  return songs;
 }
 
 /**
@@ -40,9 +77,25 @@ export async function search(keywords) {
  * @returns {Promise<string|null>}
  */
 export async function songUrl(id) {
-  const r = await song_url_v1({ id, level: 'standard', cookie: currentCookie });
-  const url = r?.body?.data?.[0]?.url ?? null;
-  return url;
+  try {
+    const r = await song_url_v1({ id, level: 'standard', cookie: currentCookie });
+    const url = r?.body?.data?.[0]?.url ?? null;
+    if (url) return url;
+    if (r?.body?.code && r.body.code !== 200) {
+      throw new Error(`ncm_song_url_v1_code_${r.body.code}`);
+    }
+  } catch (err) {
+    if (typeof song_url_legacy !== 'function') throw err;
+    const r2 = await song_url_legacy({ id, cookie: currentCookie });
+    return r2?.body?.data?.[0]?.url ?? null;
+  }
+  if (typeof song_url_legacy === 'function') {
+    try {
+      const r2 = await song_url_legacy({ id, cookie: currentCookie });
+      return r2?.body?.data?.[0]?.url ?? null;
+    } catch { /* fall through to null */ }
+  }
+  return null;
 }
 
 /**

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const searchMock = vi.fn();
+const legacySearchMock = vi.fn();
 const songUrlMock = vi.fn();
+const legacySongUrlMock = vi.fn();
 const likeMock = vi.fn();
 const simiSongMock = vi.fn();
 const lyricMock = vi.fn();
@@ -14,8 +16,9 @@ const songDetailMock = vi.fn();
 
 vi.mock('NeteaseCloudMusicApi', () => ({
   cloudsearch: (...args) => searchMock(...args),
-  search: (...args) => searchMock(...args),
+  search: (...args) => legacySearchMock(...args),
   song_url_v1: (...args) => songUrlMock(...args),
+  song_url: (...args) => legacySongUrlMock(...args),
   like: (...args) => likeMock(...args),
   simi_song: (...args) => simiSongMock(...args),
   lyric: (...args) => lyricMock(...args),
@@ -38,7 +41,9 @@ const {
 
 beforeEach(() => {
   searchMock.mockReset();
+  legacySearchMock.mockReset();
   songUrlMock.mockReset();
+  legacySongUrlMock.mockReset();
   likeMock.mockReset();
   simiSongMock.mockReset();
   lyricMock.mockReset();
@@ -71,6 +76,19 @@ describe('ncm_api.search', () => {
     await search('x');
     expect(searchMock).toHaveBeenCalledWith(expect.objectContaining({ cookie: 'COOKIE=abc' }));
   });
+
+  it('falls back to legacy search when cloudsearch fails with -460', async () => {
+    searchMock.mockRejectedValueOnce({ status: 400, body: { code: -460 } });
+    legacySearchMock.mockResolvedValueOnce({
+      body: { code: 200, result: { songs: [{ id: 99, name: 'Runaway' }] } },
+    });
+    songDetailMock.mockResolvedValueOnce({
+      body: { songs: [{ id: 99, al: { picUrl: 'https://p1.music.126.net/cover.jpg' } }] },
+    });
+    const out = await search('Runaway');
+    expect(out).toEqual([{ id: 99, name: 'Runaway', al: { picUrl: 'https://p1.music.126.net/cover.jpg' } }]);
+    expect(legacySearchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ncm_api.songUrl', () => {
@@ -82,8 +100,17 @@ describe('ncm_api.songUrl', () => {
 
   it('returns null when no url (copyright block)', async () => {
     songUrlMock.mockResolvedValueOnce({ body: { data: [{ url: null }] } });
+    legacySongUrlMock.mockResolvedValueOnce({ body: { data: [{ url: null }] } });
     const u = await songUrl(123);
     expect(u).toBeNull();
+  });
+
+  it('falls back to legacy song_url when song_url_v1 fails with -460', async () => {
+    songUrlMock.mockRejectedValueOnce({ status: 400, body: { code: -460 } });
+    legacySongUrlMock.mockResolvedValueOnce({ body: { data: [{ url: 'http://m8.music.126.net/fallback.mp3' }] } });
+    const u = await songUrl(18969210);
+    expect(u).toBe('http://m8.music.126.net/fallback.mp3');
+    expect(legacySongUrlMock).toHaveBeenCalledTimes(1);
   });
 });
 
